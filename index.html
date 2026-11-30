@@ -18,59 +18,44 @@
         <span class="hud-label">连击</span>
         <b id="combo" class="hud-value">0</b>
       </div>
-      <div class="hud-item">
-        <span class="hud-label">BPM</span>
-        <b id="bpm" class="hud-value">--</b>
+      <div class="hud-item hud-item--best">
+        <span class="hud-label">最高</span>
+        <b id="bestHud" class="hud-value hud-value--sm">0</b>
       </div>
       <button id="mute" class="mute" type="button" aria-label="静音开关" aria-pressed="false">
         <span id="muteIcon">♪</span>
       </button>
     </header>
 
+    <section class="stack" aria-hidden="true">
+      <div id="stackBars" class="stack-bars"></div>
+    </section>
+
     <section class="stage">
-      <div class="board-wrap">
-        <div id="board" class="board" aria-label="下压区"></div>
-        <div id="judgeGlow" class="judge-glow" aria-hidden="true"></div>
-      </div>
-      <div class="judge-line">
-        <span class="judge-tick"></span>
-        <span id="judgeLabel" class="judge-label">判定排</span>
-        <span class="judge-tick"></span>
+      <div id="lane" class="lane" aria-label="下落区"></div>
+      <div id="hitLine" class="hit-line" aria-hidden="true">
+        <span class="line-core"></span>
       </div>
     </section>
 
-    <section id="keys" class="keys" aria-label="音高按键"></section>
+    <section id="keys" class="keys" aria-label="音键"></section>
 
     <div id="fx" class="fx" aria-hidden="true"></div>
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <div id="menu" class="overlay">
-      <div class="panel panel--menu">
+    <div id="start" class="overlay">
+      <div class="panel">
         <p class="eyebrow">RHYTHM POP</p>
         <h1 class="title">节奏拍拍</h1>
-        <p class="lead">看清底排颜色，点对键，<br>别让卡片压出屏幕。</p>
-        <div class="modes">
-          <button class="mode-btn" type="button" data-mode="practice">
-            <span class="mode-name">练习</span>
-            <span class="mode-desc">提前一拍渐强提示 · 更慢</span>
-          </button>
-          <button class="mode-btn" type="button" data-mode="standard">
-            <span class="mode-name">标准</span>
-            <span class="mode-desc">到达判定排时高亮</span>
-          </button>
-          <button class="mode-btn" type="button" data-mode="master">
-            <span class="mode-name">大师</span>
-            <span class="mode-desc">无提示 · 更快</span>
-          </button>
-        </div>
+        <p class="lead">看最底下一排的颜色，<br>点下面同色的键。</p>
+        <button id="startBtn" class="btn btn--primary btn--start" type="button">开始</button>
         <p class="best-row">最高分 <b id="bestMenu">0</b></p>
       </div>
     </div>
 
     <div id="over" class="overlay hidden">
-      <div class="panel panel--over">
+      <div class="panel">
         <p class="eyebrow">GAME OVER</p>
-        <h2 class="over-title" id="overTitle">压满了</h2>
+        <h2 class="over-title">压满了</h2>
         <div class="result-grid">
           <div class="result-cell">
             <span>本局分数</span>
@@ -86,10 +71,7 @@
           </div>
         </div>
         <p id="newBest" class="new-best hidden">新纪录！</p>
-        <div class="over-actions">
-          <button id="retry" class="btn btn--primary" type="button">再来一局</button>
-          <button id="back" class="btn" type="button">换模式</button>
-        </div>
+        <button id="retry" class="btn btn--primary" type="button">再来一局</button>
       </div>
     </div>
   </main>
