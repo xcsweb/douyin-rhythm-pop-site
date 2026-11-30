@@ -9,71 +9,132 @@
 </head>
 <body>
   <main id="app" class="app">
-    <header class="hud">
-      <div class="hud-item">
-        <span class="hud-label">分数</span>
-        <b id="score" class="hud-value">0</b>
-      </div>
-      <div class="hud-item hud-item--combo">
-        <span class="hud-label">连击</span>
-        <b id="combo" class="hud-value">0</b>
-      </div>
-      <div class="hud-item hud-item--best">
-        <span class="hud-label">最高</span>
-        <b id="bestHud" class="hud-value hud-value--sm">0</b>
-      </div>
-      <button id="mute" class="mute" type="button" aria-label="静音开关" aria-pressed="false">
-        <span id="muteIcon">♪</span>
-      </button>
-    </header>
 
-    <section class="stack" aria-hidden="true">
-      <div id="stackBars" class="stack-bars"></div>
+    <!-- 1 启动 -->
+    <section id="screenSplash" class="screen screen--splash">
+      <div class="splash-inner">
+        <p class="eyebrow">RHYTHM POP</p>
+        <h1 class="logo">节奏拍拍</h1>
+        <p class="tagline">四列落下<br>跟着节拍拍同列的键</p>
+        <button id="splashStart" class="btn btn--primary btn--wide" type="button">开始</button>
+        <button id="splashSettings" class="link-btn" type="button">设置</button>
+      </div>
+      <p class="version">v3 · 四列节拍</p>
     </section>
 
-    <section class="stage">
-      <div id="lane" class="lane" aria-label="下落区"></div>
-      <div id="hitLine" class="hit-line" aria-hidden="true">
-        <span class="line-core"></span>
+    <!-- 2 选曲 -->
+    <section id="screenSelect" class="screen hidden">
+      <header class="sub-bar">
+        <button class="icon-btn" data-back="splash" type="button" aria-label="返回">‹</button>
+        <h2 class="sub-title">选曲</h2>
+        <button class="icon-btn" data-back="settings" type="button" aria-label="设置">⚙</button>
+      </header>
+      <div id="songList" class="song-list"></div>
+    </section>
+
+    <!-- 3 准备 -->
+    <section id="screenPrepare" class="screen hidden">
+      <header class="sub-bar">
+        <button class="icon-btn" data-back="select" type="button" aria-label="返回">‹</button>
+        <h2 class="sub-title">准备</h2>
+        <span class="icon-btn icon-btn--ghost"></span>
+      </header>
+      <div class="prepare-card">
+        <p class="eyebrow">READY</p>
+        <h3 id="prepTitle" class="prep-title">曲名</h3>
+        <p id="prepMeta" class="prep-meta">BPM · 难度 · 时长</p>
+        <p id="prepBest" class="prep-best">最高分 0</p>
+        <p class="prep-tip">四列卡片落到线上停 2 拍，点同列键接住。</p>
+        <button id="prepStart" class="btn btn--primary btn--wide" type="button">开始演奏</button>
       </div>
     </section>
 
-    <section id="keys" class="keys" aria-label="音键"></section>
+    <!-- 4 局内 -->
+    <section id="screenGame" class="screen screen--game hidden">
+      <header class="game-hud">
+        <button id="pauseBtn" class="icon-btn" type="button" aria-label="暂停">❚❚</button>
+        <div class="hud-cell">
+          <span>分数</span>
+          <b id="score">0</b>
+        </div>
+        <div class="hud-cell hud-cell--combo">
+          <span>连击</span>
+          <b id="combo">0</b>
+        </div>
+        <div id="layers" class="layers" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+        </div>
+      </header>
+      <div class="progress"><i id="progressBar"></i></div>
+      <div class="board">
+        <div id="lanes" class="lanes"></div>
+        <div id="hitLine" class="hit-line"><i></i></div>
+        <div id="pits" class="pits"></div>
+        <div id="keys" class="keys"></div>
+      </div>
+    </section>
+
+    <!-- 5 暂停 -->
+    <div id="screenPause" class="overlay hidden">
+      <div class="panel">
+        <p class="eyebrow">PAUSED</p>
+        <h2 class="panel-title">已暂停</h2>
+        <button id="resumeBtn" class="btn btn--primary" type="button">继续</button>
+        <button id="restartBtn" class="btn" type="button">重新开始</button>
+        <button id="quitBtn" class="btn btn--ghost" type="button">退出到选曲</button>
+      </div>
+    </div>
+
+    <!-- 6 失败 -->
+    <section id="screenFail" class="overlay hidden">
+      <div class="panel panel--fail">
+        <p class="eyebrow">STOP</p>
+        <p id="failHint" class="fail-hint">第 1 列堆满了</p>
+        <button id="failRetry" class="btn btn--primary" type="button">再来一次</button>
+        <button id="failQuit" class="btn btn--ghost" type="button">换首歌</button>
+      </div>
+    </section>
+
+    <!-- 7 结算 -->
+    <section id="screenResult" class="overlay hidden">
+      <div class="panel panel--result">
+        <p class="eyebrow">RESULT</p>
+        <div id="rating" class="rating">A</div>
+        <p id="resultSong" class="result-song">曲名</p>
+        <div class="result-grid">
+          <div class="result-cell"><span>分数</span><b id="resScore">0</b></div>
+          <div class="result-cell"><span>最高连击</span><b id="resCombo">0</b></div>
+          <div class="result-cell"><span>命中率</span><b id="resAcc">0%</b></div>
+        </div>
+        <p id="resBest" class="best-line">最高分 0</p>
+        <p id="resNewBest" class="new-best hidden">新纪录</p>
+        <button id="resRetry" class="btn btn--primary" type="button">再来一局</button>
+        <button id="resChoose" class="btn btn--ghost" type="button">换首歌</button>
+      </div>
+    </section>
+
+    <!-- 8 设置 -->
+    <section id="screenSettings" class="screen hidden">
+      <header class="sub-bar">
+        <button id="settingsBack" class="icon-btn" type="button" aria-label="返回">‹</button>
+        <h2 class="sub-title">设置</h2>
+        <span class="icon-btn icon-btn--ghost"></span>
+      </header>
+      <div class="settings-list">
+        <div class="setting">
+          <div class="setting-text"><b>音效</b><span>游戏内所有声音</span></div>
+          <button id="setMute" class="switch" type="button" aria-pressed="false"><i></i></button>
+        </div>
+        <div class="setting">
+          <div class="setting-text"><b>震动</b><span>命中与漏接的触感反馈</span></div>
+          <button id="setHaptic" class="switch" type="button" aria-pressed="true"><i></i></button>
+        </div>
+        <button id="clearBest" class="setting setting--action" type="button">清除最高分记录</button>
+        <p class="about">节奏拍拍 v3 · 四列节拍<br>建议竖屏、单指游玩</p>
+      </div>
+    </section>
 
     <div id="fx" class="fx" aria-hidden="true"></div>
-
-    <div id="start" class="overlay">
-      <div class="panel">
-        <p class="eyebrow">RHYTHM POP</p>
-        <h1 class="title">节奏拍拍</h1>
-        <p class="lead">看最底下一排的颜色，<br>点下面同色的键。</p>
-        <button id="startBtn" class="btn btn--primary btn--start" type="button">开始</button>
-        <p class="best-row">最高分 <b id="bestMenu">0</b></p>
-      </div>
-    </div>
-
-    <div id="over" class="overlay hidden">
-      <div class="panel">
-        <p class="eyebrow">GAME OVER</p>
-        <h2 class="over-title">压满了</h2>
-        <div class="result-grid">
-          <div class="result-cell">
-            <span>本局分数</span>
-            <b id="overScore">0</b>
-          </div>
-          <div class="result-cell">
-            <span>最高连击</span>
-            <b id="overCombo">0</b>
-          </div>
-          <div class="result-cell">
-            <span>最高分</span>
-            <b id="overBest">0</b>
-          </div>
-        </div>
-        <p id="newBest" class="new-best hidden">新纪录！</p>
-        <button id="retry" class="btn btn--primary" type="button">再来一局</button>
-      </div>
-    </div>
   </main>
 
   <script src="audio.js"></script>
