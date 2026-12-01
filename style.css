@@ -43,6 +43,15 @@ button{font-family:inherit}
 #ui{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0;pointer-events:none;z-index:3}
 #ui > *{pointer-events:auto}
 
+#scanlines{
+  position:absolute;inset:0;pointer-events:none;z-index:2;opacity:.5;
+  background:repeating-linear-gradient(180deg,
+    rgba(255,255,255,.05) 0px,rgba(255,255,255,.05) 1px,
+    rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px);
+  mix-blend-mode:overlay;
+}
+body.perf-low #scanlines{display:none}
+
 /* ---------- HUD ---------- */
 #hud{position:absolute;inset:0;pointer-events:none!important;transition:opacity .25s ease}
 #hud.hidden{display:none}
@@ -160,6 +169,20 @@ button{font-family:inherit}
 .prep-hint{margin-top:14px;font-size:12px;line-height:1.7;color:var(--dim2)}
 .prep-best{font-family:var(--mono);font-size:10.5px;color:var(--dim2);letter-spacing:.06em}
 .prep-best b{color:var(--txt);font-weight:500}
+
+.skin-pick{display:flex;align-items:center;gap:8px;margin-top:16px}
+.skin-pick-label{font-family:var(--mono);font-size:9px;letter-spacing:.24em;color:var(--dim2);margin-right:2px}
+.skin-opt{
+  appearance:none;cursor:pointer;padding:7px 14px;border-radius:999px;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);
+  color:var(--dim);font-size:12px;letter-spacing:.06em;
+  transition:color .18s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.skin-opt.on{
+  color:#04121A;font-weight:600;border-color:transparent;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  box-shadow:0 8px 22px rgba(0,230,255,.22);
+}
 
 /* ---------- 设置 ---------- */
 .set-list{display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:rgba(12,18,30,.6);border:1px solid rgba(255,255,255,.08)}
