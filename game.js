@@ -15,6 +15,7 @@
   var STORE_BEST = "rhythmpop.best.v5.";
   var STORE_HAPTIC = "rhythmpop.haptic.v5";
   var STORE_SKIN = "rhythmpop.skin.v1";
+  var STORE_MODE = "rhythmpop.mode.v1";
 
   var TIER_SLOTS = {
     0: [0, 2],
@@ -22,6 +23,13 @@
     2: [0, 0.75, 1.5, 2, 2.75, 3.5],
     3: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
   };
+
+  /* 模式 2「卡点点击」：每小节生成数 + 卡片停留时长（秒） */
+  var TAP_SLOTS = { 0: [0], 1: [0, 2], 2: [0, 1.5, 3], 3: [0, 1, 2, 3] };
+  var TAP_LIFE = { 0: 1.2, 1: 1.1, 2: 0.95, 3: 0.8 };
+  var TAP_BASE = 90;
+  var TAP_ACCENT = 120;
+  var TAP_RADIUS = 54;
 
   var AM = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
   var DM = [[55, 59, 62], [51, 55, 58], [48, 52, 55], [53, 57, 60]];
@@ -83,8 +91,14 @@
   function writeSkin(v) {
     try { localStorage.setItem(STORE_SKIN, v); } catch (e) { /* ignore */ }
   }
-  function bestKey(lv) { return STORE_BEST + lv.id; }
-  function bestOf(lv) { return readNum(bestKey(lv)); }
+  function readMode() {
+    try { return localStorage.getItem(STORE_MODE) === "tap" ? "tap" : "lanes"; } catch (e) { return "lanes"; }
+  }
+  function writeMode(v) {
+    try { localStorage.setItem(STORE_MODE, v === "tap" ? "tap" : "lanes"); } catch (e) { /* ignore */ }
+  }
+  function bestKey(lv, mode) { return STORE_BEST + lv.id + (mode === "tap" ? ".tap" : ""); }
+  function bestOf(lv, mode) { return readNum(bestKey(lv, mode)); }
 
   function mulberry32(a) {
     return function () {
@@ -134,6 +148,52 @@
     return notes;
   }
 
+  /* 模式 2 谱面：卡片不落下，按节拍在屏幕随机位置亮起 */
+  function sampleCardPos(rnd, t, cards) {
+    var best = { x: 195, y: 370 };
+    var bestGap = -1;
+    for (var attempt = 0; attempt < 24; attempt++) {
+      var x = 66 + rnd() * 258;
+      var y = 186 + rnd() * 368;
+      var minD = 1e9;
+      for (var i = 0; i < cards.length; i++) {
+        var c = cards[i];
+        if (Math.abs(c.t - t) > 1.7) continue;
+        var dx = c.x - x, dy = c.y - y;
+        var dd = Math.sqrt(dx * dx + dy * dy);
+        if (dd < minD) minD = dd;
+      }
+      if (minD > 108) return { x: x, y: y };
+      if (minD > bestGap) { bestGap = minD; best = { x: x, y: y }; }
+    }
+    return best;
+  }
+
+  function buildTapChart(lv) {
+    var cards = [];
+    var bar = 0;
+    var rnd = mulberry32(lv.seed + 977);
+    lv.sections.forEach(function (sec) {
+      var tier = clamp(sec[0], 0, 3);
+      var slots = TAP_SLOTS[tier];
+      var life = TAP_LIFE[tier];
+      for (var b = 0; b < sec[1]; b++) {
+        for (var s = 0; s < slots.length; s++) {
+          var pos = bar * 4 + slots[s];
+          var t = pos * lv.beat;
+          var p = sampleCardPos(rnd, t, cards);
+          cards.push({
+            t: t, life: life, x: p.x, y: p.y,
+            accent: pos % 8 === 0, resolved: false, missed: false
+          });
+        }
+        bar++;
+      }
+    });
+    cards.sort(function (a, b) { return a.t - b.t; });
+    return cards;
+  }
+
   /* ===================== DOM ===================== */
   var $ = function (id) { return document.getElementById(id); };
   var dom = {
@@ -143,7 +203,8 @@
     screenSplash: $("screenSplash"), splashStart: $("splashStart"), splashSettings: $("splashSettings"),
     screenSelect: $("screenSelect"), selectBack: $("selectBack"), songList: $("songList"),
     screenPrepare: $("screenPrepare"), prepBack: $("prepBack"), prepTag: $("prepTag"),
-    prepTitle: $("prepTitle"), prepMeta: $("prepMeta"), prepBest: $("prepBest"), prepStart: $("prepStart"),
+    prepTitle: $("prepTitle"), prepMeta: $("prepMeta"), prepBest: $("prepBest"),
+    prepHint: $("prepHint"), prepStart: $("prepStart"),
     screenSettings: $("screenSettings"), setBack: $("setBack"), setMute: $("setMute"),
     setHaptic: $("setHaptic"), clearBest: $("clearBest"),
     pause: $("screenPause"), resumeBtn: $("resumeBtn"), restartBtn: $("restartBtn"), quitBtn: $("quitBtn"),
@@ -154,8 +215,9 @@
   };
 
   var state = {
-    screen: "splash", settingsFrom: "splash",
+    screen: "splash", settingsFrom: "splash", mode: readMode(),
     level: null, notes: [], noteIdx: 0,
+    tapNotes: [], tapIdx: 0,
     songT: 0, playing: false, paused: false, ended: false, loading: false,
     score: 0, combo: 0, hits: 0, misses: 0,
     perfects: 0, greats: 0, goods: 0,
@@ -234,6 +296,23 @@
     dom.pauseSkin.textContent = "视觉：" + skinLabel(state.skin);
   }
 
+  function modeHint() {
+    return state.mode === "tap"
+      ? "卡片在节拍上随机亮起，亮着时点它；没点到不惩罚"
+      : "音符落到判定线时，点该列水面";
+  }
+
+  function applyMode(mode, remember) {
+    state.mode = mode === "tap" ? "tap" : "lanes";
+    if (remember) writeMode(state.mode);
+    var opts = document.querySelectorAll(".mode-opt");
+    for (var i = 0; i < opts.length; i++) {
+      opts[i].classList.toggle("on", opts[i].getAttribute("data-mode") === state.mode);
+    }
+    dom.prepHint.textContent = modeHint();
+    if (state.level) dom.prepBest.textContent = String(bestOf(state.level, state.mode));
+  }
+
   function sectionAt(lv, songT) {
     if (!lv) return -1;
     var bar = Math.floor(songT / (60 / lv.bpm) / 4);
@@ -261,8 +340,9 @@
       "<span>" + lv.diff + "</span>" +
       "<span>" + Math.round(lv.duration) + " <i>秒</i></span>" +
       "<span>" + lv.bars + " <i>小节</i></span>";
-    dom.prepBest.textContent = String(bestOf(lv));
     showScreen("prepare");
+    applyMode(state.mode, false);
+    dom.prepBest.textContent = String(bestOf(lv, state.mode));
     audio.preload(lv.audio);
   }
 
@@ -279,7 +359,7 @@
         '<span class="song-info"><h3>' + lv.title + '</h3><em>' + lv.sub + '</em></span>' +
         '<span class="song-meta"><b>' + lv.bpm + ' BPM</b>' +
         '<span>' + lv.diff + " · " + Math.round(lv.duration) + 's</span>' +
-        '<span class="best">最高 ' + bestOf(lv) + '</span></span>';
+        '<span class="best">最高 ' + bestOf(lv, state.mode) + '</span></span>';
       btn.addEventListener("click", function () { gotoPrepare(lv); });
       dom.songList.appendChild(btn);
     });
@@ -324,8 +404,17 @@
 
   function resetRun(lv) {
     state.level = lv;
-    state.notes = buildChart(lv);
-    state.noteIdx = 0;
+    if (state.mode === "tap") {
+      state.notes = [];
+      state.noteIdx = 0;
+      state.tapNotes = buildTapChart(lv);
+      state.tapIdx = 0;
+    } else {
+      state.notes = buildChart(lv);
+      state.noteIdx = 0;
+      state.tapNotes = [];
+      state.tapIdx = 0;
+    }
     state.songT = 0;
     state.score = 0;
     state.combo = 0;
@@ -395,6 +484,19 @@
     return out;
   }
 
+  function visibleCards() {
+    var out = [];
+    if (!state.level || state.loading || state.mode !== "tap") return out;
+    for (var i = state.tapIdx; i < state.tapNotes.length; i++) {
+      var c = state.tapNotes[i];
+      var age = state.songT - c.t;
+      if (age < -0.02) break;
+      if (c.resolved && !c.missed) continue;
+      out.push({ x: c.x, y: c.y, age: age, life: c.life, accent: c.accent, missed: c.missed });
+    }
+    return out;
+  }
+
   function missNote(n) {
     n.resolved = true;
     n.missed = true;
@@ -439,7 +541,59 @@
     updateHud();
   }
 
+  function stepTap(songT) {
+    while (state.tapIdx < state.tapNotes.length &&
+           state.tapNotes[state.tapIdx].t + state.tapNotes[state.tapIdx].life + 0.32 < songT) {
+      state.tapIdx++;
+    }
+    for (var i = state.tapIdx; i < state.tapNotes.length; i++) {
+      var c = state.tapNotes[i];
+      if (c.t > songT) break;
+      if (!c.resolved && songT > c.t + c.life) {
+        c.resolved = true;
+        c.missed = true;
+        state.misses++;
+      }
+    }
+    if (songT > state.duration + 0.6) finishRun();
+  }
+
+  function tapHit(clientX, clientY) {
+    if (!state.playing || state.paused || state.ended) return;
+    var d = R.toDesign(clientX, clientY);
+    var best = -1;
+    var bestD = TAP_RADIUS;
+    for (var i = state.tapIdx; i < state.tapNotes.length; i++) {
+      var c = state.tapNotes[i];
+      if (c.t > state.songT + 0.02) break;
+      if (c.resolved) continue;
+      var age = state.songT - c.t;
+      if (age < 0 || age > c.life) continue;
+      var dx = d.x - c.x, dy = d.y - c.y;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= bestD) { bestD = dist; best = i; }
+    }
+    if (best < 0) return; // 点空不惩罚
+    var card = state.tapNotes[best];
+    card.resolved = true;
+    var q = card.accent ? 3 : 2;
+    var base = card.accent ? TAP_ACCENT : TAP_BASE;
+    var mult = 1 + Math.min(state.combo, 50) * 0.02;
+    state.score += Math.round(base * mult);
+    state.combo++;
+    state.hits++;
+    if (q === 3) state.perfects++;
+    else state.greats++;
+    var lane = clamp(Math.floor(card.x / (390 / 4)), 0, 3);
+    audio.keyTone(midi(laneMidi(lane, state.songT)), q);
+    R.tapHit(card.x, card.y, q);
+    vibrate(q === 3 ? 8 : 5);
+    popCombo();
+    updateHud();
+  }
+
   function step(songT) {
+    if (state.mode === "tap") { stepTap(songT); return; }
     while (state.noteIdx < state.notes.length && state.notes[state.noteIdx].t < songT - WIN_GOOD) {
       var n = state.notes[state.noteIdx];
       if (!n.resolved) missNote(n);
@@ -457,8 +611,8 @@
     var total = state.hits + state.misses;
     var acc = total ? (state.hits / total) * 100 : 0;
     var grade = acc >= 95 ? "S" : acc >= 85 ? "A" : acc >= 70 ? "B" : "C";
-    var best = bestOf(state.level);
-    if (state.score > best) writeNum(bestKey(state.level), state.score);
+    var best = bestOf(state.level, state.mode);
+    if (state.score > best) writeNum(bestKey(state.level, state.mode), state.score);
     setHud(false);
     dom.resScore.textContent = String(state.score);
     dom.resAcc.textContent = Math.round(acc) + "%";
@@ -507,15 +661,18 @@
       step(state.songT);
     }
 
+    var tapMode = state.mode === "tap";
     R.frame(dt, {
       songT: state.songT,
       playing: state.playing && !state.paused,
       paused: state.paused,
       bpm: state.level ? state.level.bpm : 120,
-      notes: visibleNotes(),
+      mode: state.mode,
+      notes: tapMode ? [] : visibleNotes(),
+      cards: tapMode ? visibleCards() : [],
       section: state.level && !state.loading ? sectionAt(state.level, state.songT) : -1,
-      showKeys: state.screen === "game" || state.screen === "pause" ||
-        state.screen === "result"
+      showKeys: !tapMode && (state.screen === "game" || state.screen === "pause" ||
+        state.screen === "result")
     });
 
     if (state.screen === "game") updateHud();
@@ -530,6 +687,11 @@
 
   function onPointer(e) {
     if (state.screen !== "game" || !state.playing || state.paused) return;
+    if (state.mode === "tap") {
+      e.preventDefault();
+      tapHit(e.clientX, e.clientY);
+      return;
+    }
     var lane = laneAt(e.clientX, e.clientY);
     if (lane < 0) return;
     e.preventDefault();
@@ -552,6 +714,7 @@
       return;
     }
     if (state.screen !== "game" || !state.playing || state.paused) return;
+    if (state.mode === "tap") return;
     var lane = KEYMAP[e.code];
     if (lane === undefined) return;
     e.preventDefault();
@@ -586,6 +749,14 @@
       R.reset();
     });
   });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".mode-opt"), function (btn) {
+    btn.addEventListener("click", function () {
+      audio.uiTone(true);
+      applyMode(btn.getAttribute("data-mode"), true);
+      renderSongs();
+    });
+  });
   dom.setBack.addEventListener("click", backFromSettings);
 
   dom.setMute.addEventListener("change", function () {
@@ -598,7 +769,10 @@
     if (state.haptic) vibrate(10);
   });
   dom.clearBest.addEventListener("click", function () {
-    LEVELS.forEach(function (lv) { writeNum(bestKey(lv), 0); });
+    LEVELS.forEach(function (lv) {
+      writeNum(bestKey(lv, "lanes"), 0);
+      writeNum(bestKey(lv, "tap"), 0);
+    });
     audio.uiTone(false);
     renderSongs();
     if (state.level) dom.prepBest.textContent = "0";
@@ -624,6 +798,7 @@
 
   R.init(dom.stage, dom.wrap, dom.ui);
   applySkin(state.skin, false);
+  applyMode(state.mode, false);
   renderSongs();
   showScreen("splash");
   requestAnimationFrame(loop);
