@@ -141,7 +141,8 @@
     setHaptic: $("setHaptic"), clearBest: $("clearBest"),
     pause: $("screenPause"), resumeBtn: $("resumeBtn"), restartBtn: $("restartBtn"), quitBtn: $("quitBtn"),
     result: $("screenResult"), rating: $("rating"), resultBody: $("resultBody"),
-    resScore: $("resScore"), resAcc: $("resAcc"), resRetry: $("resRetry")
+    resScore: $("resScore"), resAcc: $("resAcc"), resRetry: $("resRetry"),
+    loading: $("loading")
   };
 
   var state = {
@@ -169,6 +170,7 @@
     });
     hideOverlay(dom.pause);
     hideOverlay(dom.result);
+    hideOverlay(dom.loading);
     setHud(false);
     state.screen = name;
     state.loading = false;
@@ -228,6 +230,7 @@
       "<span>" + lv.bars + " <i>小节</i></span>";
     dom.prepBest.textContent = String(bestOf(lv));
     showScreen("prepare");
+    audio.preload(lv.audio);
   }
 
   /* ===================== 选曲列表 ===================== */
@@ -325,6 +328,7 @@
     state.screen = "game";
     updateHud();
     dom.prepStart.textContent = "加载中…";
+    showOverlay(dom.loading);
     state.lastNow = performance.now() / 1000;
     var runId = state.runId = (state.runId || 0) + 1;
 
@@ -333,6 +337,7 @@
       if (runId !== state.runId || state.screen !== "game" || state.level !== lv) return;
       state.loading = false;
       state.playing = true;
+      hideOverlay(dom.loading);
       if (!ok) state.startPerf = performance.now() / 1000;
       state.lastNow = performance.now() / 1000;
     });
