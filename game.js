@@ -14,6 +14,7 @@
 
   var STORE_BEST = "rhythmpop.best.v5.";
   var STORE_HAPTIC = "rhythmpop.haptic.v5";
+  var STORE_SKIN = "rhythmpop.skin.v1";
 
   var TIER_SLOTS = {
     0: [0, 2],
@@ -53,9 +54,9 @@
   });
 
   var ACCENTS = {
-    neon: ["#4CD7F6", "#FF4FD8"],
-    deep: ["#35E0D0", "#2E7BFF"],
-    magma: ["#FF7A2F", "#FF3B3B"]
+    neon: ["#00E6FF", "#FF3AD2"],
+    deep: ["#00E0D2", "#5A6BFF"],
+    magma: ["#FF6A2A", "#FF2E63"]
   };
 
   /* ===================== 工具 ===================== */
@@ -75,6 +76,12 @@
   }
   function writeFlag(key, v) {
     try { localStorage.setItem(key, v ? "1" : "0"); } catch (e) { /* ignore */ }
+  }
+  function readSkin() {
+    try { return localStorage.getItem(STORE_SKIN) === "shell" ? "shell" : "river"; } catch (e) { return "river"; }
+  }
+  function writeSkin(v) {
+    try { localStorage.setItem(STORE_SKIN, v); } catch (e) { /* ignore */ }
   }
   function bestKey(lv) { return STORE_BEST + lv.id; }
   function bestOf(lv) { return readNum(bestKey(lv)); }
@@ -140,6 +147,7 @@
     screenSettings: $("screenSettings"), setBack: $("setBack"), setMute: $("setMute"),
     setHaptic: $("setHaptic"), clearBest: $("clearBest"),
     pause: $("screenPause"), resumeBtn: $("resumeBtn"), restartBtn: $("restartBtn"), quitBtn: $("quitBtn"),
+    pauseSkin: $("pauseSkin"),
     result: $("screenResult"), rating: $("rating"), resultBody: $("resultBody"),
     resScore: $("resScore"), resAcc: $("resAcc"), resRetry: $("resRetry"),
     loading: $("loading")
@@ -152,6 +160,7 @@
     score: 0, combo: 0, hits: 0, misses: 0,
     perfects: 0, greats: 0, goods: 0,
     duration: 0, startPerf: 0, raf: 0, lastNow: 0, runId: 0,
+    skin: readSkin(),
     haptic: readFlag(STORE_HAPTIC, true)
   };
 
@@ -210,6 +219,30 @@
     var a = ACCENTS[lv.preset] || ACCENTS.neon;
     document.documentElement.style.setProperty("--accent", a[0]);
     document.documentElement.style.setProperty("--accent2", a[1]);
+  }
+
+  function skinLabel(key) { return key === "shell" ? "迎面光弹" : "河流"; }
+
+  function applySkin(key, remember) {
+    state.skin = key === "shell" ? "shell" : "river";
+    R.skin(state.skin);
+    if (remember) writeSkin(state.skin);
+    var opts = document.querySelectorAll(".skin-opt");
+    for (var i = 0; i < opts.length; i++) {
+      opts[i].classList.toggle("on", opts[i].getAttribute("data-skin") === state.skin);
+    }
+    dom.pauseSkin.textContent = "视觉：" + skinLabel(state.skin);
+  }
+
+  function sectionAt(lv, songT) {
+    if (!lv) return -1;
+    var bar = Math.floor(songT / (60 / lv.bpm) / 4);
+    var acc = 0;
+    for (var i = 0; i < lv.sections.length; i++) {
+      acc += lv.sections[i][1];
+      if (bar < acc) return i;
+    }
+    return lv.sections.length - 1;
   }
 
   function gotoPrepare(lv) {
@@ -480,6 +513,7 @@
       paused: state.paused,
       bpm: state.level ? state.level.bpm : 120,
       notes: visibleNotes(),
+      section: state.level && !state.loading ? sectionAt(state.level, state.songT) : -1,
       showKeys: state.screen === "game" || state.screen === "pause" ||
         state.screen === "result"
     });
@@ -544,6 +578,14 @@
     audio.uiTone(true);
     startLevel(state.level);
   });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".skin-opt"), function (btn) {
+    btn.addEventListener("click", function () {
+      audio.uiTone(true);
+      applySkin(btn.getAttribute("data-skin"), true);
+      R.reset();
+    });
+  });
   dom.setBack.addEventListener("click", backFromSettings);
 
   dom.setMute.addEventListener("change", function () {
@@ -567,6 +609,10 @@
     pauseGame();
   });
   dom.resumeBtn.addEventListener("click", resumeGame);
+  dom.pauseSkin.addEventListener("click", function () {
+    audio.uiTone(true);
+    applySkin(state.skin === "shell" ? "river" : "shell", true);
+  });
   dom.restartBtn.addEventListener("click", restartRun);
   dom.quitBtn.addEventListener("click", gotoSelect);
   dom.resRetry.addEventListener("click", function () { startLevel(state.level); });
@@ -577,6 +623,7 @@
   });
 
   R.init(dom.stage, dom.wrap, dom.ui);
+  applySkin(state.skin, false);
   renderSongs();
   showScreen("splash");
   requestAnimationFrame(loop);
