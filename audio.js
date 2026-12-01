@@ -89,8 +89,20 @@
       cb(this.cacheBuf);
       return;
     }
+    if (this.pendUrl === url) {
+      this.pendCbs.push(cb);
+      return;
+    }
+    this.pendUrl = url;
+    this.pendCbs = [cb];
+    function settle(buf) {
+      var cbs = self.pendCbs || [];
+      self.pendCbs = null;
+      self.pendUrl = "";
+      for (var i = 0; i < cbs.length; i++) cbs[i](buf);
+    }
     var abs;
-    try { abs = new URL(url, location.href).href; } catch (e) { cb(null); return; }
+    try { abs = new URL(url, location.href).href; } catch (e) { settle(null); return; }
     fetch(abs)
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
@@ -106,9 +118,15 @@
           self.cacheUrl = url;
           self.cacheBuf = buf;
         }
-        cb(buf);
+        settle(buf);
       })
-      .catch(function () { cb(null); });
+      .catch(function () { settle(null); });
+  };
+
+  RhythmAudio.prototype.preload = function (url) {
+    if (!this.ensure()) return;
+    this.resume();
+    this.load(url, function () { /* 预热缓存 */ });
   };
 
   RhythmAudio.prototype.play = function (url, cb) {
