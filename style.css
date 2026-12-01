@@ -61,9 +61,6 @@ button{font-family:inherit}
 #combo{font-family:var(--mono);font-size:28px;font-weight:600;line-height:1;color:#fff;transition:transform .12s ease}
 #combo.pop{transform:scale(1.22)}
 #comboBox .hud-label{font-size:7.5px;letter-spacing:.3em}
-#layers{display:flex;gap:3px;margin-top:5px;opacity:.9}
-#layers i{width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.18);transition:background .2s,box-shadow .2s}
-#layers i.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
 .icon-btn{
   position:relative;width:40px;height:40px;border-radius:13px;cursor:pointer;
   background:rgba(10,16,26,.55);border:1px solid rgba(255,255,255,.12);
@@ -195,13 +192,6 @@ button{font-family:inherit}
 @keyframes sheetIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
 .sheet h2{font-size:19px;font-weight:600;letter-spacing:.04em;line-height:1.5}
 .sheet .screen-actions{margin-top:6px}
-.fail-mark{
-  width:46px;height:46px;margin:0 auto 2px;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;
-  font-family:var(--mono);font-size:22px;font-weight:700;color:#FFC24B;
-  background:rgba(255,194,75,.1);border:1px solid rgba(255,194,75,.35);
-  box-shadow:0 0 26px rgba(255,194,75,.18);
-}
 /* 结算：先评级后数字 */
 .rating{
   font-family:var(--mono);font-size:104px;line-height:.94;font-weight:700;letter-spacing:-.02em;
@@ -217,14 +207,10 @@ button{font-family:inherit}
 .rating.grade-c{background:linear-gradient(160deg,#FFFFFF,#8C95AA 60%,#5E6980);-webkit-background-clip:text;background-clip:text;filter:none}
 .result-body{opacity:0;transform:translateY(12px);transition:opacity .36s ease,transform .36s ease;display:flex;flex-direction:column;gap:12px}
 .result-body.on{opacity:1;transform:none}
-.res-song{font-family:var(--mono);font-size:9.5px;letter-spacing:.26em;color:var(--dim2)}
-.res-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.res-grid div{display:flex;flex-direction:column;gap:4px;padding:11px 4px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06)}
+.res-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.res-grid div{display:flex;flex-direction:column;gap:4px;padding:13px 4px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06)}
 .res-grid span{font-size:9px;letter-spacing:.1em;color:var(--dim2)}
-.res-grid b{font-family:var(--mono);font-size:16px;font-weight:500;color:#fff}
-.res-best{font-family:var(--mono);font-size:10.5px;color:var(--dim2);letter-spacing:.06em}
-.res-new{font-family:var(--mono);font-size:9.5px;letter-spacing:.28em;color:#B8FF3D;text-shadow:0 0 16px rgba(184,255,61,.5)}
-.res-new.hidden{visibility:hidden}
+.res-grid b{font-family:var(--mono);font-size:18px;font-weight:500;color:#fff}
 .result .screen-actions{flex-direction:row}
 .result .screen-actions .btn{padding:15px 12px}
 
