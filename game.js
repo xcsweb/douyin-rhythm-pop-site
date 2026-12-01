@@ -16,6 +16,7 @@
   var STORE_HAPTIC = "rhythmpop.haptic.v5";
   var STORE_SKIN = "rhythmpop.skin.v1";
   var STORE_MODE = "rhythmpop.mode.v1";
+  var STORE_THEME = "rhythmpop.theme.v1";
 
   var TIER_SLOTS = {
     0: [0, 2],
@@ -55,7 +56,7 @@
   /* 卡点模式独立曲目：流行电子，120 / 128 / 136 BPM */
   var TAP_LEVELS = [
     {
-      id: "pulse", title: "Neon Steps", sub: "霓虹步点 · FUTURE BASS",
+      id: "pulse", theme: "neon", title: "Neon Steps", sub: "霓虹步点 · FUTURE BASS",
       bpm: 120, preset: "neon", diff: "简单", seed: 5121,
       chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]],
       audio: "audio/pulse.ogg",
@@ -68,7 +69,7 @@
       ]
     },
     {
-      id: "rush", title: "City Pulse", sub: "都市脉冲 · DANCE POP",
+      id: "rush", theme: "neon", title: "City Pulse", sub: "都市脉冲 · DANCE POP",
       bpm: 128, preset: "deep", diff: "普通", seed: 6314,
       chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
       audio: "audio/rush.ogg",
@@ -82,7 +83,7 @@
       ]
     },
     {
-      id: "blaze", title: "Crimson Rush", sub: "赤色冲刺 · HYPERPOP",
+      id: "blaze", theme: "neon", title: "Crimson Rush", sub: "赤色冲刺 · HYPERPOP",
       bpm: 136, preset: "magma", diff: "困难", seed: 7466,
       chords: [[52, 55, 59], [48, 52, 55], [55, 59, 62], [50, 54, 57]],
       audio: "audio/blaze.ogg",
@@ -93,6 +94,19 @@
         [3, 8, [5, 5, 5, 5, 5, 5, 5, 5]],
         [1, 4, [2, 2, 2, 2]],
         [3, 12, [7, 5, 7, 5, 7, 5, 7, 5, 7, 5, 7, 5]]
+      ]
+    },
+    {
+      id: "tree", theme: "tree", title: "神树", sub: "TREE OF LIGHT · 仪式圣咏",
+      bpm: 100, preset: "tree", diff: "仪式", seed: 8452,
+      chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
+      audio: "audio/tree.ogg",
+      plan: [
+        [0, 8, [1, 1, 1, 1, 2, 2, 2, 2]],
+        [1, 8, [2, 2, 2, 2, 2, 2, 3, 3]],
+        [2, 8, [3, 3, 3, 3, 4, 4, 5, 5]],
+        [3, 12, [5, 5, 6, 6, 5, 5, 6, 6, 5, 5, 6, 6]],
+        [0, 4, [1, 1, 1, 1]]
       ]
     }
   ];
@@ -106,12 +120,16 @@
     lv.duration = bars * 4 * lv.beat;
   });
 
-  function levelsFor(mode) { return mode === "tap" ? TAP_LEVELS : LEVELS; }
+  function levelsFor(mode) {
+    if (mode !== "tap") return LEVELS;
+    return TAP_LEVELS.filter(function (lv) { return lv.theme === state.tapTheme; });
+  }
 
   var ACCENTS = {
     neon: ["#00E6FF", "#FF3AD2"],
     deep: ["#00E0D2", "#5A6BFF"],
-    magma: ["#FF6A2A", "#FF2E63"]
+    magma: ["#FF6A2A", "#FF2E63"],
+    tree: ["#FFCE78", "#7FD8FF"]
   };
 
   /* ===================== 工具 ===================== */
@@ -143,6 +161,12 @@
   }
   function writeMode(v) {
     try { localStorage.setItem(STORE_MODE, v === "tap" ? "tap" : "lanes"); } catch (e) { /* ignore */ }
+  }
+  function readTheme() {
+    try { return localStorage.getItem(STORE_THEME) === "tree" ? "tree" : "neon"; } catch (e) { return "neon"; }
+  }
+  function writeTheme(v) {
+    try { localStorage.setItem(STORE_THEME, v === "tree" ? "tree" : "neon"); } catch (e) { /* ignore */ }
   }
   function bestKey(lv, mode) { return STORE_BEST + lv.id + (mode === "tap" ? ".tap" : ""); }
   function bestOf(lv, mode) { return readNum(bestKey(lv, mode)); }
@@ -285,7 +309,7 @@
   };
 
   var state = {
-    screen: "splash", settingsFrom: "splash", mode: readMode(),
+    screen: "splash", settingsFrom: "splash", mode: readMode(), tapTheme: readTheme(),
     level: null, notes: [], noteIdx: 0,
     tapNotes: [], tapIdx: 0,
     songT: 0, playing: false, paused: false, ended: false, loading: false,
@@ -385,6 +409,12 @@
     var skinPick = document.querySelector(".skin-pick");
     if (skinPick) skinPick.style.display = tapOnly ? "none" : "";
     dom.pauseSkin.style.display = tapOnly ? "none" : "";
+    var themePick = document.getElementById("themePick");
+    if (themePick) themePick.classList.toggle("hidden", !tapOnly);
+    var tOpts = document.querySelectorAll(".theme-opt");
+    for (var j = 0; j < tOpts.length; j++) {
+      tOpts[j].classList.toggle("on", tOpts[j].getAttribute("data-theme") === state.tapTheme);
+    }
   }
 
   function sectionAt(lv, songT) {
@@ -751,6 +781,7 @@
       paused: state.paused,
       bpm: state.level ? state.level.bpm : 120,
       mode: state.mode,
+      theme: state.tapTheme,
       spectrum: audio.spectrum ? audio.spectrum() : null,
       notes: tapMode ? [] : visibleNotes(),
       cards: tapMode ? visibleCards() : [],
@@ -839,6 +870,17 @@
     btn.addEventListener("click", function () {
       audio.uiTone(true);
       applyMode(btn.getAttribute("data-mode"), true);
+      renderSongs();
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".theme-opt"), function (btn) {
+    btn.addEventListener("click", function () {
+      audio.uiTone(true);
+      state.tapTheme = btn.getAttribute("data-theme") === "tree" ? "tree" : "neon";
+      writeTheme(state.tapTheme);
+      R.snap(state.tapTheme === "tree" ? "tree" : "neon");
+      applyMode(state.mode, false);
       renderSongs();
     });
   });
