@@ -48,12 +48,12 @@
   var glowSprite = null;
 
   /* ===================== 运行时状态 ===================== */
-  var particles = [], splashes = [], rings = [];
-  var keyFlash = [0, 0, 0, 0], pitPulse = [0, 0, 0, 0];
+  var particles = [], splashes = [];
+  var keyFlash = [0, 0, 0, 0];
   var flash = 0, camPulse = 0, shake = 0, waveLag = 0;
   var tAnim = 0, lowV = 0, spawnAcc = 0;
   var bpm = 100, songT = 0, playing = false, paused = false;
-  var notes = [], pits = [0, 0, 0, 0], showKeys = false;
+  var notes = [], showKeys = false;
 
   function maxParticles() { return Math.round((isMobile ? 110 : 260) * quality); }
 
@@ -259,6 +259,7 @@
       var yc = -16 + (WATER + 16) * p;
       var alpha = clamp(yc / 92, 0, 1);
       if (p > 1) alpha *= clamp(1 - (p - 1) / 0.3, 0, 1);
+      if (n.fade != null) alpha *= n.fade;
       if (alpha <= 0.01) continue;
 
       ctx.save();
@@ -294,7 +295,7 @@
     }
   }
 
-  /* ===================== 键面与坑位 ===================== */
+  /* ===================== 键面 ===================== */
   var GLYPHS = ["♪", "♫", "♬", "♩"];
 
   function drawKeys() {
@@ -303,51 +304,37 @@
       var col = laneColor(l);
       var x = cx - 44, top = WATER, w = 88, h = KEY_H;
       var f = keyFlash[l];
-      var pp = pitPulse[l];
 
       var g = ctx.createLinearGradient(0, WATER, 0, WATER + KEY_H);
-      g.addColorStop(0, rgba(col, 0.14 + 0.26 * f + 0.12 * pp));
-      g.addColorStop(0.45, rgba(col, 0.05 + 0.1 * f));
-      g.addColorStop(1, rgba(col, 0.015));
+      g.addColorStop(0, rgba(col, 0.16 + 0.28 * f));
+      g.addColorStop(0.5, rgba(col, 0.05 + 0.1 * f));
+      g.addColorStop(1, rgba(col, 0.02));
       ctx.fillStyle = g;
       roundRect(x, top, w, h, 16);
       ctx.fill();
-      ctx.strokeStyle = rgba(col, 0.16 + 0.4 * f + 0.2 * pp);
+      ctx.strokeStyle = rgba(col, 0.18 + 0.42 * f);
       ctx.lineWidth = 1;
       roundRect(x, top, w, h, 16);
       ctx.stroke();
 
-      ctx.fillStyle = rgba(col, 0.35 + 0.5 * f);
+      ctx.fillStyle = rgba(col, 0.38 + 0.5 * f);
       roundRect(x + 12, WATER + 1, w - 24, 2, 1);
       ctx.fill();
 
+      var soft = ctx.createRadialGradient(cx, WATER + 34, 0, cx, WATER + 34, 36);
+      soft.addColorStop(0, rgba(col, 0.10 + 0.16 * f));
+      soft.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = soft;
+      ctx.fillRect(x, top, w, h);
+
       ctx.save();
-      ctx.globalAlpha = 0.26 + f * 0.5;
+      ctx.globalAlpha = 0.3 + f * 0.5;
       ctx.fillStyle = rgba(col, 1);
-      ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.font = "13px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(GLYPHS[l], cx, WATER + 17);
+      ctx.fillText(GLYPHS[l], cx, WATER + 22);
       ctx.restore();
-
-      for (var k = 0; k < 5; k++) {
-        var filled = (4 - k) < pits[l];
-        var sy = WATER + 30 + k * 14;
-        ctx.fillStyle = filled
-          ? rgba(col, 0.5 + 0.2 * pp)
-          : "rgba(255,255,255,.055)";
-        roundRect(cx - 26, sy, 52, 9, 4.5);
-        ctx.fill();
-        if (filled) {
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = 0.5;
-          ctx.fillStyle = rgba(col, 1);
-          roundRect(cx - 26, sy + 3, 52, 3, 1.5);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
 
       if (f > 0.02) {
         ctx.save();
@@ -419,20 +406,10 @@
     addSplashParticles(x, lane, big);
   }
 
-  function addMissRing(lane) {
-    rings.push({ lane: lane, t: 0, dur: 0.7 });
-    pitPulse[lane] = 1;
-    shake = Math.max(shake, 0.18);
-  }
-
   function updateSplashes(dt) {
     for (var i = splashes.length - 1; i >= 0; i--) {
       splashes[i].t += dt;
       if (splashes[i].t > splashes[i].dur) splashes.splice(i, 1);
-    }
-    for (var j = rings.length - 1; j >= 0; j--) {
-      rings[j].t += dt;
-      if (rings[j].t > rings[j].dur) rings.splice(j, 1);
     }
   }
 
@@ -481,26 +458,6 @@
     ctx.restore();
   }
 
-  function drawRings() {
-    ctx.save();
-    for (var i = 0; i < rings.length; i++) {
-      var r = rings[i];
-      var p = clamp(r.t / r.dur, 0, 1);
-      var a = (1 - p) * (1 - p);
-      var col = laneColor(r.lane);
-      ctx.strokeStyle = rgba(col, 0.55 * a);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.ellipse(LANES[r.lane], WATER + 1, 18 + p * 62, (18 + p * 62) * 0.22, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = rgba([0, 0, 0], 0.18 * a);
-      ctx.beginPath();
-      ctx.ellipse(LANES[r.lane], WATER + 6, 20 + p * 20, (20 + p * 20) * 0.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
   /* ===================== 主渲染 ===================== */
   var EMPTY = [];
 
@@ -516,7 +473,6 @@
       paused = !!opts.paused;
       bpm = opts.bpm || bpm;
       notes = opts.notes || EMPTY;
-      pits = opts.pits || pits;
       showKeys = !!opts.showKeys;
     }
 
@@ -527,9 +483,7 @@
 
     for (var k = 0; k < 4; k++) {
       keyFlash[k] *= Math.exp(-dt * 9);
-      pitPulse[k] *= Math.exp(-dt * 3.2);
       if (keyFlash[k] < 0.005) keyFlash[k] = 0;
-      if (pitPulse[k] < 0.005) pitPulse[k] = 0;
     }
     camPulse *= Math.exp(-dt * 7.5);
     flash *= Math.exp(-dt * 9);
@@ -581,7 +535,6 @@
     drawWaterline(tW, renderLow);
     if (showKeys) drawKeys();
     drawSplashes();
-    drawRings();
     drawParticles("fx");
 
     var bf = ctx.createLinearGradient(0, 760, 0, H);
@@ -623,17 +576,12 @@
     frame: frame,
     hit: function (lane, q) { addSplash(LANES[lane], lane, q >= 3); keyFlash[lane] = 1; },
     press: function (lane) { keyFlash[lane] = 1; },
-    miss: function (lane) { addMissRing(lane); },
-    fail: function (lane) { shake = 1; flash = 0.55; addSplash(LANES[lane], lane, true); },
     reset: function () {
       particles.length = 0;
       splashes.length = 0;
-      rings.length = 0;
       keyFlash = [0, 0, 0, 0];
-      pitPulse = [0, 0, 0, 0];
       flash = 0; camPulse = 0; shake = 0; waveLag = 0;
       notes = EMPTY;
-      pits = [0, 0, 0, 0];
     },
     level: function () { return target.key; }
   };
