@@ -171,7 +171,7 @@ body.perf-low #scanlines{display:none}
 .prep-best b{color:var(--txt);font-weight:500}
 
 .skin-pick,.mode-pick{display:flex;align-items:center;gap:8px;margin-top:16px}
-.mode-pick{margin-top:10px}
+.mode-pick.select-mode{margin:-4px 0 14px}
 .skin-pick-label,.mode-pick-label{font-family:var(--mono);font-size:9px;letter-spacing:.24em;color:var(--dim2);margin-right:2px}
 .skin-opt,.mode-opt{
   appearance:none;cursor:pointer;padding:7px 14px;border-radius:999px;
