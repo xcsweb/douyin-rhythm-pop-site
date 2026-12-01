@@ -23,6 +23,12 @@
       bg: [8, 2, 8], bg2: [24, 5, 16], deep: [42, 8, 20], water: [88, 14, 26],
       c1: [255, 92, 40], c2: [255, 28, 96], c3: [255, 196, 60], c4: [255, 70, 190],
       warm: [255, 200, 130], glow: [255, 120, 70], style: "ember"
+    },
+    tree: {
+      key: "tree", name: "神树",
+      bg: [3, 7, 8], bg2: [6, 15, 14], deep: [8, 26, 22], water: [12, 44, 34],
+      c1: [255, 206, 120], c2: [120, 235, 255], c3: [150, 255, 170], c4: [255, 246, 210],
+      warm: [255, 232, 180], glow: [255, 220, 150], style: "ritual"
     }
   };
 
@@ -62,6 +68,9 @@
   var bursts = [];
   var spectrumData = null, rgbSplit = 0, tier = -1;
   var TAP_TINTS = [[0, 220, 255], [60, 100, 255], [255, 40, 200], [255, 190, 255]];
+  var TREE_TINTS = [[120, 235, 255], [150, 255, 170], [255, 206, 120], [255, 246, 210]];
+  var tapTheme = "neon";
+  var treeTips = [];
   var skin = "river";
   var VP = { x: W / 2, y: 300 };
   var section = -1, sectionKick = 0, tintCol = SECTION_TINTS[0];
@@ -105,7 +114,15 @@
     var lane = (Math.random() * 4) | 0;
     var col = Math.random() < 0.55 ? laneColor(lane) : palette.glow;
     var p;
-    if (tapMode) {
+    if (tapMode && tapTheme === "tree") {
+      p = {
+        x: Math.random() * W, y: -14,
+        vx: (Math.random() - 0.5) * 14, vy: 90 + Math.random() * 130,
+        life: 2.2 + Math.random() * 2.4, size: 1 + Math.random() * 1.8,
+        kind: "streak", layer: "ambient", bright: 0.62, trail: 0.055,
+        col: Math.random() < 0.62 ? palette.c1 : palette.c4
+      };
+    } else if (tapMode) {
       p = {
         x: Math.random() * W, y: Math.random() * H,
         vx: (Math.random() - 0.5) * 10, vy: -3 - Math.random() * 12,
@@ -162,7 +179,7 @@
       var p = particles[i];
       if (p.layer !== layer) continue;
       var a = clamp(p.life / p.max, 0, 1);
-      var alpha = p.kind === "streak" ? a * 0.34 : (p.kind === "drop" ? a * 0.9 : a * 0.5);
+      var alpha = p.kind === "streak" ? a * (p.bright || 0.34) : (p.kind === "drop" ? a * 0.9 : a * 0.5);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = rgb(p.col);
       ctx.strokeStyle = rgb(p.col);
@@ -170,7 +187,8 @@
         ctx.lineWidth = p.size;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - p.vx * 0.028, p.y - p.vy * 0.028);
+        var trail = p.trail || 0.028;
+        ctx.lineTo(p.x - p.vx * trail, p.y - p.vy * trail);
         ctx.stroke();
       } else if (p.kind === "ember") {
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
@@ -747,7 +765,175 @@
     ctx.fillRect(0, 0, W, H);
   }
 
+  /* ===================== 神树主题 ===================== */
+  function treeBranch(x, y, ang, len, depth, seed, t, sway, energy) {
+    var ex = x + Math.cos(ang) * len;
+    var ey = y + Math.sin(ang) * len;
+    var bend = (hash01(seed) - 0.5) * len * 0.24;
+    var mx = (x + ex) / 2 - Math.sin(ang) * bend;
+    var my = (y + ey) / 2 + Math.cos(ang) * bend;
+    var w = Math.max(0.8, depth * 2.2);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(mx, my, ex, ey);
+    ctx.strokeStyle = "rgba(2,9,9,.94)";
+    ctx.lineWidth = w + 2.4;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(palette.c1, 0.14 + 0.24 * energy);
+    ctx.lineWidth = Math.max(0.7, w * 0.62);
+    ctx.stroke();
+    if (depth <= 0 || len < 14) {
+      treeTips.push({ x: ex, y: ey, s: 1 + hash01(seed + 3.1) * 2.4 });
+      return;
+    }
+    for (var i = 0; i < 2; i++) {
+      var spread = 0.34 + hash01(seed + i * 7.3) * 0.32;
+      var dir = (i === 0 ? -1 : 1) * spread;
+      treeBranch(ex, ey, ang + dir + sway, len * (0.68 + hash01(seed + i * 3.7) * 0.1),
+        depth - 1, seed * 17 + i * 31 + 5, t, sway, energy);
+    }
+  }
+
+  function drawTreeField(t, low) {
+    var energy = clamp(tapEnergy() + sectionKick * 0.16, 0, 1.15);
+    var bands = spectrumBands();
+    var beat = 60 / bpm;
+    var beatFrac = ((songT / beat) % 1 + 1) % 1;
+    var pulse = Math.exp(-beatFrac * 5);
+
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, rgb(palette.bg));
+    bg.addColorStop(0.45, rgb(palette.bg2));
+    bg.addColorStop(0.8, rgb(palette.deep));
+    bg.addColorStop(1, rgb(palette.bg));
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    /* 仪式光环与树冠辉光 */
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    var cx0 = W / 2, cy0 = H * 0.42;
+    for (var i = 0; i < 3; i++) {
+      var rad = 120 + i * 62 + Math.sin(t * 0.4 + i) * 10;
+      ctx.strokeStyle = rgba(i === 1 ? palette.c2 : palette.c1,
+        (0.05 + 0.1 * energy) * (0.6 + bands.bass * 0.6) * (0.8 + pulse * 0.25));
+      ctx.lineWidth = 1 + i * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(cx0, cy0, rad, rad * 0.72, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    var canopy = ctx.createRadialGradient(cx0, H * 0.3, 0, cx0, H * 0.3, W * 0.62);
+    canopy.addColorStop(0, rgba(palette.c1, 0.12 + 0.13 * energy));
+    canopy.addColorStop(0.5, rgba(palette.c3, 0.04 + 0.04 * energy));
+    canopy.addColorStop(1, rgba(palette.c1, 0));
+    ctx.fillStyle = canopy;
+    ctx.fillRect(0, 0, W, H * 0.72);
+    ctx.restore();
+
+    /* 根系 */
+    ctx.save();
+    ctx.lineCap = "round";
+    for (var r = 0; r < 7; r++) {
+      var dir = (r - 3) / 3;
+      var rx = W / 2 + dir * (120 + hash01(r * 5.1) * 70);
+      var ry = 836 - Math.abs(dir) * 12 + hash01(r * 7.7) * 8;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 806);
+      ctx.quadraticCurveTo(W / 2 + dir * 60, 830, rx, ry);
+      ctx.strokeStyle = "rgba(2,9,9,.9)";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(palette.c1, 0.06 + 0.08 * energy);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* 巨树本体 */
+    treeTips.length = 0;
+    var sway = Math.sin(t * 0.27) * 0.018 + Math.sin(t * 0.11) * 0.008;
+    ctx.save();
+    ctx.lineCap = "round";
+    treeBranch(W / 2, 812, -Math.PI / 2 + 0.02, 176, 6, 101, t, sway, energy);
+    ctx.globalCompositeOperation = "lighter";
+    for (var k = 0; k < treeTips.length; k++) {
+      var tp = treeTips[k];
+      var a = (0.24 + 0.34 * energy) * (0.6 + 0.4 * Math.sin(t * 1.2 + tp.x));
+      ctx.fillStyle = rgba(palette.c4, clamp(a, 0, 0.7));
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y, tp.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    /* 树基辉光 */
+    var base = ctx.createRadialGradient(W / 2, 800, 0, W / 2, 800, 180);
+    base.addColorStop(0, rgba(palette.c1, 0.14 + 0.08 * energy));
+    base.addColorStop(1, rgba(palette.c1, 0));
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 600, W, 244);
+
+    /* 呼吸暗角 */
+    var vig = clamp(0.3 + 0.16 * bands.bass + 0.05 * Math.sin(t * 0.5), 0.2, 0.6);
+    var vg = ctx.createRadialGradient(W / 2, H * 0.46, 140, W / 2, H * 0.5, 540);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0," + vig.toFixed(3) + ")");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
   /* ===================== 卡点卡片 ===================== */
+  function drawLeafCard(c, col, fade, r, sp) {
+    var ang = hash01(c.x * 1.7 + c.y * 3.1) * Math.PI * 2 + Math.sin(tAnim * 1.2 + c.x * 0.05) * 0.1;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(glowSprite, c.x - r * 2, c.y - r * 2, r * 4, r * 4);
+    if (sp < 0.6) {
+      ctx.globalAlpha = fade * (1 - sp / 0.6) * 0.9;
+      ctx.drawImage(glowSprite, c.x - 30, c.y - 30, 60, 60);
+      ctx.globalAlpha = fade;
+    }
+    if (sp < 1) {
+      ctx.globalAlpha = fade * (1 - sp) * 0.85;
+      ctx.strokeStyle = rgba(palette.c4, 0.85);
+      ctx.lineWidth = 1.6 * (1 - sp) + 0.5;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * (0.3 + sp * 1.7), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = fade;
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.translate(c.x, c.y);
+    ctx.rotate(ang);
+    var g = ctx.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, rgba([255, 255, 255], 0.92 * fade));
+    g.addColorStop(0.45, rgba(col, 0.62 * fade));
+    g.addColorStop(1, rgba(col, 0.1 * fade));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(r * 0.74, -r * 0.12, 0, r);
+    ctx.quadraticCurveTo(-r * 0.74, -r * 0.12, 0, -r);
+    ctx.fill();
+    ctx.strokeStyle = rgba([255, 248, 220], 0.8 * fade);
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.72);
+    ctx.lineTo(0, r * 0.72);
+    ctx.strokeStyle = rgba([255, 255, 255], 0.45 * fade);
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    var frac = clamp((c.life - c.age) / c.life, 0, 1);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+    ctx.strokeStyle = rgba(col, 0.8 * fade);
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawTapCards() {
     if (!cards || !cards.length) return;
     for (var i = 0; i < cards.length; i++) {
@@ -769,6 +955,11 @@
       if (sp < 1) pop *= 1 + 0.14 * Math.sin(sp * Math.PI);
       var r = (c.accent ? 33 : c.hold ? 31 : 28) * pop;
       r *= 1 + Math.sin(tAnim * 8 + i) * 0.03;
+
+      if (tapTheme === "tree") {
+        drawLeafCard(c, col, fade, r, sp);
+        continue;
+      }
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -845,14 +1036,17 @@
         x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
         life: 0.28 + Math.random() * 0.35, size: 1 + Math.random() * 1.8,
         kind: "spark", layer: "fx",
-        col: Math.random() < 0.6 ? laneColor((Math.random() * 4) | 0) : palette.warm
+        col: tapTheme === "tree"
+          ? (Math.random() < 0.6 ? palette.c1 : palette.c4)
+          : (Math.random() < 0.6 ? laneColor((Math.random() * 4) | 0) : palette.warm)
       };
       p.max = p.life;
       particles.push(p);
     }
+    var gold = tapTheme === "tree";
     whiteFlash = Math.max(whiteFlash, q >= 3 ? 0.8 : 0.45);
     shake = Math.max(shake, q >= 3 ? 0.45 : 0.24);
-    rgbSplit = Math.max(rgbSplit, q >= 3 ? 1 : 0.72);
+    rgbSplit = Math.max(rgbSplit, q >= 3 ? (gold ? 0.7 : 1) : (gold ? 0.5 : 0.72));
   }
 
   function updateBursts(dt) {
@@ -877,7 +1071,7 @@
       ctx.arc(b.x, b.y, rr, 0, Math.PI * 2);
       ctx.stroke();
       if (b.big) {
-        ctx.strokeStyle = rgba(palette.c2, 0.5 * a);
+        ctx.strokeStyle = rgba(tapTheme === "tree" ? palette.c1 : palette.c2, 0.5 * a);
         ctx.beginPath();
         ctx.arc(b.x, b.y, rr * 0.66, 0, Math.PI * 2);
         ctx.stroke();
@@ -1065,6 +1259,7 @@
       bpm = opts.bpm || bpm;
       notes = opts.notes || EMPTY;
       tapMode = opts.mode === "tap";
+      tapTheme = opts.theme === "tree" ? "tree" : "neon";
       cards = opts.cards || null;
       spectrumData = opts.spectrum || null;
       tier = typeof opts.tier === "number" ? opts.tier : -1;
@@ -1072,7 +1267,8 @@
       if (typeof opts.section === "number" && opts.section !== section) {
         section = opts.section;
         if (section >= 0) {
-          tintCol = tapMode ? (TAP_TINTS[clamp(tier, 0, 3)] || TAP_TINTS[0])
+          var tints = tapTheme === "tree" ? TREE_TINTS : TAP_TINTS;
+          tintCol = tapMode ? (tints[clamp(tier, 0, 3)] || tints[0])
             : (SECTION_TINTS[section % SECTION_TINTS.length] || SECTION_TINTS[0]);
           sectionKick = 1;
         }
@@ -1117,7 +1313,7 @@
       if (Array.isArray(palette[kk])) palette[kk] = mixc(palette[kk], target[kk], 0.07);
     }
 
-    var rate = (tapMode ? 17 : (palette.style === "rain" ? 30 : palette.style === "plankton" ? 14 : 22)) * (0.55 + lowV * 0.8);
+    var rate = (tapMode ? (tapTheme === "tree" ? 26 : 17) : (palette.style === "rain" ? 30 : palette.style === "plankton" ? 14 : 22)) * (0.55 + lowV * 0.8);
     spawnAcc += rate * dt * quality;
     var guard = 0;
     while (spawnAcc >= 1 && guard++ < 8) { spawnAmbient(); spawnAcc -= 1; }
@@ -1159,7 +1355,8 @@
     var renderLow = playing && !paused ? lowV : 0.3 + 0.12 * Math.sin(tAnim * 1.2);
     drawBackground(tW, renderLow);
     if (tapMode) {
-      drawTapField(tW, renderLow);
+      if (tapTheme === "tree") drawTreeField(tW, renderLow);
+      else drawTapField(tW, renderLow);
     } else {
       drawParallax(tW, renderLow);
       if (skin === "shell") drawTunnel(tW, renderLow);
@@ -1268,6 +1465,7 @@
       flash = 0; camPulse = 0; shake = 0; waveLag = 0;
       whiteFlash = 0; sectionKick = 0; section = -1;
       rgbSplit = 0; tier = -1; spectrumData = null;
+      tapTheme = "neon"; treeTips.length = 0;
       notes = EMPTY;
       cards = null;
       tapMode = false;
