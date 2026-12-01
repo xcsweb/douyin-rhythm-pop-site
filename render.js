@@ -8,23 +8,27 @@
   var PRESETS = {
     neon: {
       key: "neon", name: "霓虹夜雨",
-      bg: [5, 7, 14], bg2: [8, 12, 26], deep: [8, 18, 34], water: [10, 58, 74],
-      c1: [76, 215, 246], c2: [255, 79, 216], c3: [184, 255, 61], c4: [155, 140, 255],
-      warm: [255, 200, 87], glow: [120, 235, 255], style: "rain"
+      bg: [2, 3, 9], bg2: [5, 7, 20], deep: [10, 14, 40], water: [10, 52, 86],
+      c1: [0, 238, 255], c2: [255, 45, 200], c3: [160, 255, 80], c4: [150, 90, 255],
+      warm: [255, 190, 120], glow: [90, 255, 255], style: "rain"
     },
     deep: {
       key: "deep", name: "深海底光",
-      bg: [2, 8, 12], bg2: [4, 20, 26], deep: [4, 26, 34], water: [6, 52, 58],
-      c1: [53, 224, 208], c2: [46, 123, 255], c3: [102, 255, 194], c4: [138, 124, 255],
-      warm: [111, 255, 224], glow: [140, 255, 236], style: "plankton"
+      bg: [1, 3, 9], bg2: [3, 8, 24], deep: [6, 16, 42], water: [8, 46, 72],
+      c1: [0, 228, 214], c2: [80, 96, 255], c3: [120, 255, 205], c4: [170, 80, 255],
+      warm: [130, 255, 230], glow: [120, 255, 240], style: "plankton"
     },
     magma: {
       key: "magma", name: "赤色岩浆",
-      bg: [12, 4, 4], bg2: [28, 8, 6], deep: [38, 10, 8], water: [72, 20, 10],
-      c1: [255, 122, 47], c2: [255, 59, 59], c3: [255, 200, 87], c4: [255, 92, 122],
-      warm: [255, 208, 138], glow: [255, 150, 80], style: "ember"
+      bg: [8, 2, 8], bg2: [24, 5, 16], deep: [42, 8, 20], water: [88, 14, 26],
+      c1: [255, 92, 40], c2: [255, 28, 96], c3: [255, 196, 60], c4: [255, 70, 190],
+      warm: [255, 200, 130], glow: [255, 120, 70], style: "ember"
     }
   };
+
+  var SECTION_TINTS = [
+    [0, 220, 255], [60, 100, 255], [255, 40, 200], [255, 190, 255], [30, 140, 190]
+  ];
 
   function rgb(c) { return "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")"; }
   function rgba(c, a) { return "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + a + ")"; }
@@ -54,6 +58,11 @@
   var tAnim = 0, lowV = 0, spawnAcc = 0;
   var bpm = 100, songT = 0, playing = false, paused = false;
   var notes = [], showKeys = false;
+  var skin = "river";
+  var VP = { x: W / 2, y: 300 };
+  var section = -1, sectionKick = 0, tintCol = SECTION_TINTS[0];
+  var whiteFlash = 0;
+  var degraded = false, fpsAcc = 0, fpsN = 0;
 
   function maxParticles() { return Math.round((isMobile ? 110 : 260) * quality); }
 
@@ -268,6 +277,19 @@
       ctx.drawImage(glowSprite, x - 52, yc - 52, 104, 104);
       ctx.restore();
 
+      if (!degraded) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.17 * alpha;
+        ctx.fillStyle = "rgb(255,40,90)";
+        roundRect(x - 32 + 1.5, yc - 16, 64, 32, 16);
+        ctx.fill();
+        ctx.fillStyle = "rgb(30,220,255)";
+        roundRect(x - 32 - 1.5, yc - 16, 64, 32, 16);
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(x, yc);
       ctx.rotate(Math.sin(p * 8 + n.lane) * 0.05);
@@ -290,6 +312,251 @@
         ctx.beginPath();
         ctx.arc(0, 6, 2.2, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  /* ===================== 视差光带 ===================== */
+  function drawParallax(t, low) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    var cols = [palette.c1, palette.c4, palette.c2];
+    for (var i = 0; i < 3; i++) {
+      var y = 156 + i * 148 + Math.sin(t * (0.21 + i * 0.07) + i * 2.1) * 28;
+      var x = W * 0.5 + Math.sin(t * (0.12 + i * 0.05) + i * 1.7) * 96;
+      var g = ctx.createLinearGradient(x - 250, y, x + 250, y);
+      g.addColorStop(0, rgba(cols[i], 0));
+      g.addColorStop(0.5, rgba(cols[i], 0.045 + low * 0.028));
+      g.addColorStop(1, rgba(cols[i], 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y - 44, W, 88);
+    }
+    ctx.restore();
+  }
+
+  /* ===================== 迎面光弹 ===================== */
+  function projBullet(lane, t) {
+    var spread = Math.pow(clamp(t, 0, 1.15), 1.5);
+    var x = VP.x + (LANES[lane] - VP.x) * spread;
+    var y = VP.y + (WATER - VP.y) * Math.pow(clamp(t, 0, 1.25), 1.35);
+    var s = 0.1 + 1.02 * Math.pow(clamp(t, 0, 1), 2.0);
+    if (t > 1) s *= 1 + (t - 1) * 0.85;
+    return { x: x, y: y, s: s, rot: Math.atan2(y - VP.y, x - VP.x) };
+  }
+
+  /* 隧道背景：星射线 + 收敛导轨 + 前推横纹，制造迎面速度感 */
+  function drawTunnel(t, low) {
+    var cone = ctx.createRadialGradient(VP.x, VP.y, 6, VP.x, VP.y, 430);
+    cone.addColorStop(0, rgba(palette.glow, 0.16 + low * 0.05));
+    cone.addColorStop(0.34, rgba(palette.deep, 0.55));
+    cone.addColorStop(1, rgba(palette.deep, 0));
+    ctx.fillStyle = cone;
+    ctx.fillRect(0, 0, W, WATER);
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+
+    var N = degraded ? 14 : 26;
+    for (var i = 0; i < N; i++) {
+      var ang = (i / N) * Math.PI * 2 + 0.2;
+      var ph = ((t * 0.42 + i * 0.371) % 1 + 1) % 1;
+      var r0 = 26 + ph * ph * 540;
+      var r1 = r0 + 16 + ph * 96;
+      var x0 = VP.x + Math.cos(ang) * r0;
+      var y0 = VP.y + Math.sin(ang) * r0;
+      var x1 = VP.x + Math.cos(ang) * r1;
+      var y1 = VP.y + Math.sin(ang) * r1;
+      if (y0 > WATER + 40) continue;
+      ctx.strokeStyle = rgba(palette.glow, 0.15 * (1 - ph));
+      ctx.lineWidth = 0.8 + ph * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    for (var l = 0; l < 4; l++) {
+      var col = laneColor(l);
+      for (var sd = -1; sd <= 1; sd += 2) {
+        var farX = VP.x + (LANES[l] + sd * 5 - VP.x) * 0.04;
+        var nearX = LANES[l] + sd * 46;
+        ctx.strokeStyle = rgba(col, 0.13);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([16, 28]);
+        ctx.lineDashOffset = -t * 72;
+        ctx.beginPath();
+        ctx.moveTo(farX, VP.y);
+        ctx.lineTo(nearX, WATER);
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+
+    for (var g = 0; g < 8; g++) {
+      var gp = ((t * 0.5 + g / 8) % 1 + 1) % 1;
+      var gy = VP.y + (WATER - VP.y) * Math.pow(gp, 1.5);
+      var half = 18 + 232 * Math.pow(gp, 1.35);
+      ctx.strokeStyle = rgba(palette.glow, (1 - gp) * 0.055);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(VP.x - half, gy);
+      ctx.lineTo(VP.x + half, gy);
+      ctx.stroke();
+    }
+
+    var hz = ctx.createRadialGradient(VP.x, VP.y, 0, VP.x, VP.y, 170);
+    hz.addColorStop(0, rgba(palette.glow, 0.22 + low * 0.08));
+    hz.addColorStop(0.45, rgba(palette.c1, 0.07));
+    hz.addColorStop(1, rgba(palette.c1, 0));
+    ctx.fillStyle = hz;
+    ctx.beginPath();
+    ctx.arc(VP.x, VP.y, 170, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    var left = ctx.createLinearGradient(0, 0, 80, 0);
+    left.addColorStop(0, "rgba(0,0,0,.46)");
+    left.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = left;
+    ctx.fillRect(0, 0, 80, WATER);
+    var right = ctx.createLinearGradient(W - 80, 0, W, 0);
+    right.addColorStop(0, "rgba(0,0,0,0)");
+    right.addColorStop(1, "rgba(0,0,0,.46)");
+    ctx.fillStyle = right;
+    ctx.fillRect(W - 80, 0, 80, WATER);
+  }
+
+  /* 防线：判定线两侧的守备光柱与压线辉光 */
+  function drawDefense(t, low) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (var l = 0; l < 4; l++) {
+      var cx = LANES[l];
+      var col = laneColor(l);
+      var f = keyFlash[l];
+      var g = ctx.createLinearGradient(0, WATER - 132, 0, WATER);
+      g.addColorStop(0, rgba(col, 0));
+      g.addColorStop(1, rgba(col, 0.15 + f * 0.3 + low * 0.05));
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 36, WATER - 132, 72, 132);
+
+      ctx.strokeStyle = rgba([235, 255, 255], 0.18 + f * 0.45 + low * 0.08);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 40, WATER - 1);
+      ctx.lineTo(cx + 40, WATER - 1);
+      ctx.stroke();
+
+      var beam = ctx.createRadialGradient(cx, WATER, 0, cx, WATER, 64);
+      beam.addColorStop(0, rgba(col, 0.16 + f * 0.3));
+      beam.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.ellipse(cx, WATER, 64, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    var shield = ctx.createRadialGradient(W / 2, WATER, 24, W / 2, WATER, 250);
+    shield.addColorStop(0, rgba(palette.glow, 0.09 + low * 0.07));
+    shield.addColorStop(1, rgba(palette.glow, 0));
+    ctx.fillStyle = shield;
+    ctx.fillRect(0, WATER - 96, W, 120);
+    ctx.restore();
+  }
+
+  /* 光弹：近大远小、带拖尾，压线时最大最亮 */
+  function drawShellNotes() {
+    for (var i = 0; i < notes.length; i++) {
+      var n = notes[i];
+      var t = n.p;
+      if (t < -0.05 || t > 1.3) continue;
+      var alpha = clamp(0.16 + t * 0.95, 0, 1);
+      if (t > 1) alpha *= clamp(1 - (t - 1) / 0.32, 0, 1);
+      if (n.fade != null) alpha *= n.fade;
+      if (alpha <= 0.012) continue;
+
+      var col = laneColor(n.lane);
+      var a = projBullet(n.lane, t);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      var len = degraded ? 5 : 9;
+      var stepBase = 0.016 * (0.5 + t);
+      var pts = [];
+      for (var k = len; k >= 0; k--) {
+        var tt = t - k * stepBase;
+        if (tt <= 0.02) continue;
+        var b = projBullet(n.lane, tt);
+        pts.push({
+          x: b.x, y: b.y, rot: b.rot,
+          w: 8.6 * b.s * (1 - (k / (len + 1)) * 0.72)
+        });
+      }
+      if (pts.length > 1) {
+        var tail = pts[0];
+        var head = pts[pts.length - 1];
+        var lg = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+        lg.addColorStop(0, rgba(col, 0));
+        lg.addColorStop(0.7, rgba(col, 0.32 * alpha));
+        lg.addColorStop(1, rgba([255, 255, 255], 0.5 * alpha));
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        for (var p1 = 0; p1 < pts.length; p1++) {
+          var q1 = pts[p1];
+          var nx1 = Math.cos(q1.rot - Math.PI / 2) * q1.w;
+          var ny1 = Math.sin(q1.rot - Math.PI / 2) * q1.w;
+          if (p1 === 0) ctx.moveTo(q1.x + nx1, q1.y + ny1);
+          else ctx.lineTo(q1.x + nx1, q1.y + ny1);
+        }
+        for (var p2 = pts.length - 1; p2 >= 0; p2--) {
+          var q2 = pts[p2];
+          var nx2 = Math.cos(q2.rot + Math.PI / 2) * q2.w;
+          var ny2 = Math.sin(q2.rot + Math.PI / 2) * q2.w;
+          ctx.lineTo(q2.x + nx2, q2.y + ny2);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = alpha * 0.38;
+      ctx.drawImage(glowSprite, a.x - 44 * a.s, a.y - 44 * a.s, 88 * a.s, 88 * a.s);
+
+      if (!degraded) {
+        ctx.globalAlpha = 0.16 * alpha;
+        ctx.fillStyle = "rgb(255,40,90)";
+        ctx.beginPath();
+        ctx.ellipse(a.x + 1.6, a.y, 26 * a.s, 11 * a.s, a.rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgb(30,220,255)";
+        ctx.beginPath();
+        ctx.ellipse(a.x - 1.6, a.y, 26 * a.s, 11 * a.s, a.rot, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.translate(a.x, a.y);
+      ctx.rotate(a.rot);
+      var body = ctx.createLinearGradient(-28 * a.s, 0, 28 * a.s, 0);
+      body.addColorStop(0, rgba(col, 0.10 * alpha));
+      body.addColorStop(0.6, rgba(col, 0.9 * alpha));
+      body.addColorStop(1, rgba([255, 255, 255], 0.88 * alpha));
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 26 * a.s, 11 * a.s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = rgba([255, 255, 255], 0.82 * alpha);
+      ctx.beginPath();
+      ctx.ellipse(3 * a.s, 0, 9 * a.s, 3.6 * a.s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (n.accent) {
+        ctx.strokeStyle = rgba([255, 255, 255], 0.6 * alpha);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 28 * a.s, 13 * a.s, 0, 0, Math.PI * 2);
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -474,6 +741,26 @@
       bpm = opts.bpm || bpm;
       notes = opts.notes || EMPTY;
       showKeys = !!opts.showKeys;
+      if (typeof opts.section === "number" && opts.section !== section) {
+        section = opts.section;
+        if (section >= 0) {
+          tintCol = SECTION_TINTS[section % SECTION_TINTS.length] || SECTION_TINTS[0];
+          sectionKick = 1;
+        }
+      }
+    }
+
+    fpsAcc += dt;
+    fpsN++;
+    if (fpsN >= 45) {
+      var avgDt = fpsAcc / fpsN;
+      fpsAcc = 0;
+      fpsN = 0;
+      var wasDegraded = degraded;
+      if (avgDt > 0.0228) degraded = true;
+      else if (avgDt < 0.0182) degraded = false;
+      quality = degraded ? 0.6 : 1;
+      if (wasDegraded !== degraded) document.body.classList.toggle("perf-low", degraded);
     }
 
     var beat = 60 / bpm;
@@ -487,6 +774,8 @@
     }
     camPulse *= Math.exp(-dt * 7.5);
     flash *= Math.exp(-dt * 9);
+    whiteFlash *= Math.exp(-dt * 26);
+    sectionKick *= Math.exp(-dt * 2.6);
     shake *= Math.exp(-dt * 6);
     waveLag *= Math.exp(-dt * 10);
     if (waveLag < 0.0008) waveLag = 0;
@@ -516,7 +805,15 @@
     ctx.save();
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
-    var camScale = 1 + camPulse * 0.02 + lowV * 0.006;
+    var nearPulse = 0;
+    if (skin === "shell" && playing && !paused) {
+      for (var ni = 0; ni < notes.length; ni++) {
+        var np = notes[ni].p;
+        if (np > 0.6) nearPulse = Math.max(nearPulse, clamp((np - 0.6) / 0.4, 0, 1));
+      }
+    }
+    var breath = nearPulse * (0.004 + 0.0035 * Math.sin(tAnim * 17));
+    var camScale = 1 + camPulse * 0.02 + lowV * 0.006 + breath;
     var sx = shake > 0.01 ? (Math.random() - 0.5) * shake * 9 : 0;
     var sy = shake > 0.01 ? (Math.random() - 0.5) * shake * 9 : 0;
     ctx.translate(W / 2 + sx, H / 2 + sy);
@@ -529,10 +826,14 @@
     var tW = tAnim - waveLag;
     var renderLow = playing && !paused ? lowV : 0.3 + 0.12 * Math.sin(tAnim * 1.2);
     drawBackground(tW, renderLow);
-    drawRiver(tW, renderLow);
+    drawParallax(tW, renderLow);
+    if (skin === "shell") drawTunnel(tW, renderLow);
+    else drawRiver(tW, renderLow);
     drawParticles("ambient");
-    drawNotes();
+    if (skin === "shell") drawShellNotes();
+    else drawNotes();
     drawWaterline(tW, renderLow);
+    if (skin === "shell") drawDefense(tW, renderLow);
     if (showKeys) drawKeys();
     drawSplashes();
     drawParticles("fx");
@@ -543,6 +844,20 @@
     ctx.fillStyle = bf;
     ctx.fillRect(0, 760, W, H - 760);
     ctx.restore();
+
+    if (sectionKick > 0.012) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = rgba(tintCol, 0.15 * sectionKick);
+      ctx.fillRect(0, 0, cssW, cssH);
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    if (whiteFlash > 0.012) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "rgba(255,255,255," + (0.42 * whiteFlash).toFixed(3) + ")";
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
 
     if (flash > 0.004) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -568,19 +883,26 @@
       return { x: (cx - r.left - ox) / scale, y: (cy - r.top - oy) / scale };
     },
     preset: function (key) { if (PRESETS[key]) target = clonep(PRESETS[key]); },
+    skin: function (key) { skin = key === "shell" ? "shell" : "river"; },
+    getSkin: function () { return skin; },
     snap: function (key) {
       if (!PRESETS[key]) return;
       target = clonep(PRESETS[key]);
       palette = clonep(PRESETS[key]);
     },
     frame: frame,
-    hit: function (lane, q) { addSplash(LANES[lane], lane, q >= 3); keyFlash[lane] = 1; },
+    hit: function (lane, q) {
+      addSplash(LANES[lane], lane, q >= 3);
+      keyFlash[lane] = 1;
+      whiteFlash = Math.max(whiteFlash, q >= 3 ? 1 : q === 2 ? 0.62 : 0.4);
+    },
     press: function (lane) { keyFlash[lane] = 1; },
     reset: function () {
       particles.length = 0;
       splashes.length = 0;
       keyFlash = [0, 0, 0, 0];
       flash = 0; camPulse = 0; shake = 0; waveLag = 0;
+      whiteFlash = 0; sectionKick = 0; section = -1;
       notes = EMPTY;
     },
     level: function () { return target.key; }
