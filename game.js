@@ -10,11 +10,10 @@
   var WIN_PERFECT = 0.06;
   var WIN_GREAT = 0.12;
   var WIN_GOOD = 0.18;
-  var PIT_MAX = 5;
   var MIN_GAP = 1.2;
 
-  var STORE_BEST = "rhythmpop.best.v4.";
-  var STORE_HAPTIC = "rhythmpop.haptic.v4";
+  var STORE_BEST = "rhythmpop.best.v5.";
+  var STORE_HAPTIC = "rhythmpop.haptic.v5";
 
   var TIER_SLOTS = {
     0: [0, 2],
@@ -29,19 +28,19 @@
 
   var LEVELS = [
     {
-      id: "neon", title: "霓虹夜雨", sub: "NEON RAIN", bpm: 100, preset: "neon",
-      diff: "简单", seed: 1217, chords: AM,
-      sections: [[0, 4], [1, 8], [2, 8], [3, 4], [0, 4]]
+      id: "neon", title: "霓虹夜雨", sub: "NEON RAIN", bpm: 120, preset: "neon",
+      diff: "简单", seed: 1217, chords: AM, audio: "audio/neon.ogg",
+      sections: [[0, 4], [1, 16], [2, 12], [3, 8], [0, 4]]
     },
     {
-      id: "deep", title: "深海底光", sub: "DEEP GLOW", bpm: 112, preset: "deep",
-      diff: "普通", seed: 2024, chords: DM,
-      sections: [[0, 4], [1, 8], [2, 10], [3, 4], [0, 4]]
+      id: "deep", title: "深海底光", sub: "DEEP GLOW", bpm: 132, preset: "deep",
+      diff: "普通", seed: 2024, chords: DM, audio: "audio/deep.ogg",
+      sections: [[0, 4], [1, 16], [2, 12], [3, 8], [0, 4]]
     },
     {
-      id: "magma", title: "赤色岩浆", sub: "MAGMA", bpm: 128, preset: "magma",
-      diff: "困难", seed: 3307, chords: BM,
-      sections: [[0, 4], [1, 6], [2, 10], [3, 8], [0, 4]]
+      id: "magma", title: "赤色岩浆", sub: "MAGMA", bpm: 144, preset: "magma",
+      diff: "困难", seed: 3307, chords: BM, audio: "audio/magma.ogg",
+      sections: [[0, 4], [1, 16], [2, 12], [3, 8], [0, 4]]
     }
   ];
 
@@ -133,7 +132,7 @@
   var dom = {
     stage: $("stage"), wrap: $("stageWrap"), ui: $("ui"),
     hud: $("hud"), progressFill: $("progressFill"), score: $("score"),
-    combo: $("combo"), layers: $("layers"), pauseBtn: $("pauseBtn"),
+    combo: $("combo"), pauseBtn: $("pauseBtn"),
     screenSplash: $("screenSplash"), splashStart: $("splashStart"), splashSettings: $("splashSettings"),
     screenSelect: $("screenSelect"), selectBack: $("selectBack"), songList: $("songList"),
     screenPrepare: $("screenPrepare"), prepBack: $("prepBack"), prepTag: $("prepTag"),
@@ -141,20 +140,17 @@
     screenSettings: $("screenSettings"), setBack: $("setBack"), setMute: $("setMute"),
     setHaptic: $("setHaptic"), clearBest: $("clearBest"),
     pause: $("screenPause"), resumeBtn: $("resumeBtn"), restartBtn: $("restartBtn"), quitBtn: $("quitBtn"),
-    fail: $("screenFail"), failHint: $("failHint"), failRetry: $("failRetry"), failQuit: $("failQuit"),
-    result: $("screenResult"), rating: $("rating"), resultBody: $("resultBody"), resultSong: $("resultSong"),
-    resScore: $("resScore"), resCombo: $("resCombo"), resAcc: $("resAcc"), resBest: $("resBest"),
-    resNew: $("resNew"), resRetry: $("resRetry"), resChoose: $("resChoose")
+    result: $("screenResult"), rating: $("rating"), resultBody: $("resultBody"),
+    resScore: $("resScore"), resAcc: $("resAcc"), resRetry: $("resRetry")
   };
 
   var state = {
     screen: "splash", settingsFrom: "splash",
     level: null, notes: [], noteIdx: 0,
-    songT: 0, playing: false, paused: false, ended: false,
-    score: 0, combo: 0, maxCombo: 0, hits: 0, misses: 0,
+    songT: 0, playing: false, paused: false, ended: false, loading: false,
+    score: 0, combo: 0, hits: 0, misses: 0,
     perfects: 0, greats: 0, goods: 0,
-    pit: [0, 0, 0, 0], layers: 1,
-    duration: 0, startPerf: 0, raf: 0, lastNow: 0,
+    duration: 0, startPerf: 0, raf: 0, lastNow: 0, runId: 0,
     haptic: readFlag(STORE_HAPTIC, true)
   };
 
@@ -172,10 +168,10 @@
       map[k].classList.toggle("hidden", k !== name);
     });
     hideOverlay(dom.pause);
-    hideOverlay(dom.fail);
     hideOverlay(dom.result);
     setHud(false);
     state.screen = name;
+    state.loading = false;
     R.reset();
     if (name === "splash" || name === "select") {
       R.preset("neon");
@@ -185,9 +181,12 @@
 
   function gotoSelect() {
     audio.stop();
+    state.runId++;
+    state.loading = false;
     state.playing = false;
     state.paused = false;
     state.ended = false;
+    dom.prepStart.textContent = "开始";
     showScreen("select");
     renderSongs();
   }
@@ -278,10 +277,6 @@
     dom.combo.textContent = String(state.combo);
     var w = state.duration ? clamp(state.songT / state.duration, 0, 1) : 0;
     dom.progressFill.style.width = (w * 100).toFixed(1) + "%";
-    var need = [1, state.layers >= 2, state.layers >= 3, state.layers >= 4];
-    for (var i = 0; i < 4; i++) {
-      dom.layers.children[i].classList.toggle("on", need[i]);
-    }
   }
 
   var comboPopTimer = 0;
@@ -298,18 +293,16 @@
     state.songT = 0;
     state.score = 0;
     state.combo = 0;
-    state.maxCombo = 0;
     state.hits = 0;
     state.misses = 0;
     state.perfects = 0;
     state.greats = 0;
     state.goods = 0;
-    state.pit = [0, 0, 0, 0];
-    state.layers = 1;
     state.duration = lv.duration;
     state.ended = false;
     state.paused = false;
-    state.playing = true;
+    state.playing = false;
+    state.loading = true;
     state.startPerf = performance.now() / 1000;
   }
 
@@ -323,7 +316,6 @@
     R.preset(lv.preset);
     R.reset();
     hideOverlay(dom.pause);
-    hideOverlay(dom.fail);
     hideOverlay(dom.result);
     dom.screenSplash.classList.add("hidden");
     dom.screenSelect.classList.add("hidden");
@@ -332,35 +324,46 @@
     setHud(true);
     state.screen = "game";
     updateHud();
-    audio.start({ bpm: lv.bpm, bars: lv.bars, chords: lv.chords });
-    audio.setLayers(1);
+    dom.prepStart.textContent = "加载中…";
     state.lastNow = performance.now() / 1000;
+    var runId = state.runId = (state.runId || 0) + 1;
+
+    audio.play(lv.audio, function (ok) {
+      dom.prepStart.textContent = "开始";
+      if (runId !== state.runId || state.screen !== "game" || state.level !== lv) return;
+      state.loading = false;
+      state.playing = true;
+      if (!ok) state.startPerf = performance.now() / 1000;
+      state.lastNow = performance.now() / 1000;
+    });
   }
 
   function visibleNotes() {
     var out = [];
-    if (!state.level) return out;
+    if (!state.level || state.loading) return out;
     for (var i = state.noteIdx; i < state.notes.length; i++) {
       var n = state.notes[i];
       var d = n.t - state.songT;
       if (d > TRAVEL) break;
-      if (n.resolved || d < -0.35) continue;
-      out.push({ lane: n.lane, p: 1 - d / TRAVEL, accent: n.accent });
+      if (n.resolved && !n.missed) continue;
+      if (d < -0.35) continue;
+      out.push({
+        lane: n.lane,
+        p: 1 - d / TRAVEL,
+        accent: n.accent,
+        fade: n.missed ? clamp(1 + d / 0.3, 0, 1) : 1
+      });
     }
     return out;
   }
 
   function missNote(n) {
     n.resolved = true;
+    n.missed = true;
     state.misses++;
     state.combo = 0;
-    state.pit[n.lane] = Math.min(PIT_MAX, state.pit[n.lane] + 1);
-    state.layers = 1;
-    audio.setLayers(1);
     audio.missTone();
-    R.miss(n.lane);
-    vibrate(26);
-    if (state.pit[n.lane] >= PIT_MAX) failRun(n.lane);
+    vibrate(20);
   }
 
   function judge(lane) {
@@ -387,7 +390,6 @@
     var mult = 1 + Math.min(state.combo, 50) * 0.02;
     state.score += Math.round(base * mult);
     state.combo++;
-    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
     state.hits++;
     if (q === 3) state.perfects++;
     else if (q === 2) state.greats++;
@@ -396,11 +398,6 @@
     R.hit(lane, q);
     vibrate(q === 3 ? 8 : 5);
     popCombo();
-    var want = 1 + (state.combo >= 8 ? 1 : 0) + (state.combo >= 16 ? 1 : 0) + (state.combo >= 32 ? 1 : 0);
-    if (want !== state.layers) {
-      state.layers = want;
-      audio.setLayers(want);
-    }
     updateHud();
   }
 
@@ -409,23 +406,8 @@
       var n = state.notes[state.noteIdx];
       if (!n.resolved) missNote(n);
       state.noteIdx++;
-      if (!state.playing) return;
     }
-    if (songT > state.duration + 1.5) finishRun();
-  }
-
-  function failRun(lane) {
-    if (state.ended) return;
-    state.ended = true;
-    state.playing = false;
-    state.paused = false;
-    audio.stop();
-    audio.failTone();
-    R.fail(lane);
-    dom.failHint.textContent = "第 " + (lane + 1) + " 列堆满了";
-    setHud(false);
-    showOverlay(dom.fail);
-    state.screen = "fail";
+    if (songT > state.duration + 0.6) finishRun();
   }
 
   function finishRun() {
@@ -438,15 +420,10 @@
     var acc = total ? (state.hits / total) * 100 : 0;
     var grade = acc >= 95 ? "S" : acc >= 85 ? "A" : acc >= 70 ? "B" : "C";
     var best = bestOf(state.level);
-    var isNew = state.score > best;
-    if (isNew) writeNum(bestKey(state.level), state.score);
+    if (state.score > best) writeNum(bestKey(state.level), state.score);
     setHud(false);
-    dom.resultSong.textContent = state.level.title + " · " + state.level.sub;
     dom.resScore.textContent = String(state.score);
-    dom.resCombo.textContent = String(state.maxCombo);
     dom.resAcc.textContent = Math.round(acc) + "%";
-    dom.resBest.textContent = "最高分 " + Math.max(best, state.score);
-    dom.resNew.classList.toggle("hidden", !isNew);
     dom.rating.textContent = grade;
     dom.rating.className = "rating" + (grade === "S" ? "" : " grade-" + grade.toLowerCase());
     dom.resultBody.classList.remove("on");
@@ -496,11 +473,10 @@
       songT: state.songT,
       playing: state.playing && !state.paused,
       paused: state.paused,
-      bpm: state.level ? state.level.bpm : 100,
+      bpm: state.level ? state.level.bpm : 120,
       notes: visibleNotes(),
-      pits: state.pit,
       showKeys: state.screen === "game" || state.screen === "pause" ||
-        state.screen === "fail" || state.screen === "result"
+        state.screen === "result"
     });
 
     if (state.screen === "game") updateHud();
@@ -588,10 +564,7 @@
   dom.resumeBtn.addEventListener("click", resumeGame);
   dom.restartBtn.addEventListener("click", restartRun);
   dom.quitBtn.addEventListener("click", gotoSelect);
-  dom.failRetry.addEventListener("click", function () { startLevel(state.level); });
-  dom.failQuit.addEventListener("click", gotoSelect);
   dom.resRetry.addEventListener("click", function () { startLevel(state.level); });
-  dom.resChoose.addEventListener("click", gotoSelect);
 
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && state.screen === "game" && state.playing && !state.paused) pauseGame();
