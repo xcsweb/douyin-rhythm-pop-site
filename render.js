@@ -58,6 +58,8 @@
   var tAnim = 0, lowV = 0, spawnAcc = 0;
   var bpm = 100, songT = 0, playing = false, paused = false;
   var notes = [], showKeys = false;
+  var tapMode = false, cards = null;
+  var bursts = [];
   var skin = "river";
   var VP = { x: W / 2, y: 300 };
   var section = -1, sectionKick = 0, tintCol = SECTION_TINTS[0];
@@ -562,6 +564,115 @@
     }
   }
 
+  /* ===================== 卡点卡片 ===================== */
+  function drawTapCards() {
+    if (!cards || !cards.length) return;
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      if (c.age < -0.02) continue;
+      var life = c.life || 1;
+      var age = c.age;
+      var fade = 1;
+      if (age < 0.12) fade = clamp(age / 0.12, 0, 1);
+      var rem = life - age;
+      if (rem < 0.3) fade = Math.min(fade, clamp(rem / 0.3, 0, 1));
+      if (c.missed) fade *= clamp(1 - (age - life) / 0.3, 0, 1);
+      if (fade <= 0.012) continue;
+
+      var lane = clamp(Math.floor(c.x / (W / 4)), 0, 3);
+      var col = c.accent ? palette.c2 : laneColor(lane);
+      var r = (c.accent ? 33 : 28) * (0.86 + 0.14 * clamp(age / 0.12, 0, 1));
+      r *= 1 + Math.sin(tAnim * 8 + i) * 0.03;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = fade;
+      ctx.drawImage(glowSprite, c.x - r * 2.1, c.y - r * 2.1, r * 4.2, r * 4.2);
+
+      var core = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r * 0.86);
+      core.addColorStop(0, rgba([255, 255, 255], 0.95 * fade));
+      core.addColorStop(0.45, rgba(col, 0.72 * fade));
+      core.addColorStop(1, rgba(col, 0.12 * fade));
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = rgba([235, 255, 255], 0.78 * fade);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      var frac = clamp(rem / life, 0, 1);
+      ctx.strokeStyle = rgba(col, 0.9 * fade);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+      ctx.stroke();
+
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = fade * 0.92;
+      ctx.fillStyle = "rgba(6,10,18,.82)";
+      ctx.font = (c.accent ? "20px" : "17px") + " ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(c.accent ? "◆" : "♪", c.x, c.y + 1);
+      ctx.restore();
+    }
+  }
+
+  function addTapBurst(x, y, q) {
+    bursts.push({ x: x, y: y, t: 0, dur: q >= 3 ? 0.55 : 0.42, big: q >= 3 });
+    var n = Math.round((q >= 3 ? 18 : 11) * quality);
+    var cap = maxParticles() + 60;
+    for (var i = 0; i < n && particles.length < cap; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var sp = 90 + Math.random() * 200;
+      var p = {
+        x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0.28 + Math.random() * 0.35, size: 1 + Math.random() * 1.8,
+        kind: "spark", layer: "fx",
+        col: Math.random() < 0.6 ? laneColor((Math.random() * 4) | 0) : palette.warm
+      };
+      p.max = p.life;
+      particles.push(p);
+    }
+    whiteFlash = Math.max(whiteFlash, q >= 3 ? 0.8 : 0.45);
+    shake = Math.max(shake, q >= 3 ? 0.45 : 0.24);
+  }
+
+  function updateBursts(dt) {
+    for (var i = bursts.length - 1; i >= 0; i--) {
+      bursts[i].t += dt;
+      if (bursts[i].t > bursts[i].dur) bursts.splice(i, 1);
+    }
+  }
+
+  function drawBursts() {
+    if (!bursts.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (var i = 0; i < bursts.length; i++) {
+      var b = bursts[i];
+      var p = clamp(b.t / b.dur, 0, 1);
+      var a = (1 - p) * (1 - p);
+      var rr = 16 + p * (b.big ? 64 : 46);
+      ctx.strokeStyle = rgba([235, 255, 255], 0.8 * a);
+      ctx.lineWidth = 2.2 * (1 - p) + 0.4;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      if (b.big) {
+        ctx.strokeStyle = rgba(palette.c2, 0.5 * a);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, rr * 0.66, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   /* ===================== 键面 ===================== */
   var GLYPHS = ["♪", "♫", "♬", "♩"];
 
@@ -740,6 +851,8 @@
       paused = !!opts.paused;
       bpm = opts.bpm || bpm;
       notes = opts.notes || EMPTY;
+      tapMode = opts.mode === "tap";
+      cards = opts.cards || null;
       showKeys = !!opts.showKeys;
       if (typeof opts.section === "number" && opts.section !== section) {
         section = opts.section;
@@ -795,6 +908,7 @@
     var sdt = dt * (waveLag > 0.025 ? 0.24 : 1);
     updateParticles(sdt);
     updateSplashes(sdt);
+    updateBursts(sdt);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = "source-over";
@@ -830,12 +944,14 @@
     if (skin === "shell") drawTunnel(tW, renderLow);
     else drawRiver(tW, renderLow);
     drawParticles("ambient");
-    if (skin === "shell") drawShellNotes();
+    if (tapMode) drawTapCards();
+    else if (skin === "shell") drawShellNotes();
     else drawNotes();
     drawWaterline(tW, renderLow);
-    if (skin === "shell") drawDefense(tW, renderLow);
-    if (showKeys) drawKeys();
+    if (!tapMode && skin === "shell") drawDefense(tW, renderLow);
+    if (showKeys && !tapMode) drawKeys();
     drawSplashes();
+    drawBursts();
     drawParticles("fx");
 
     var bf = ctx.createLinearGradient(0, 760, 0, H);
@@ -897,13 +1013,17 @@
       whiteFlash = Math.max(whiteFlash, q >= 3 ? 1 : q === 2 ? 0.62 : 0.4);
     },
     press: function (lane) { keyFlash[lane] = 1; },
+    tapHit: addTapBurst,
     reset: function () {
       particles.length = 0;
       splashes.length = 0;
+      bursts.length = 0;
       keyFlash = [0, 0, 0, 0];
       flash = 0; camPulse = 0; shake = 0; waveLag = 0;
       whiteFlash = 0; sectionKick = 0; section = -1;
       notes = EMPTY;
+      cards = null;
+      tapMode = false;
     },
     level: function () { return target.key; }
   };
