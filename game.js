@@ -381,6 +381,10 @@
     }
     dom.prepHint.textContent = modeHint();
     if (state.level) dom.prepBest.textContent = String(bestOf(state.level, state.mode));
+    var tapOnly = state.mode === "tap";
+    var skinPick = document.querySelector(".skin-pick");
+    if (skinPick) skinPick.style.display = tapOnly ? "none" : "";
+    dom.pauseSkin.style.display = tapOnly ? "none" : "";
   }
 
   function sectionAt(lv, songT) {
