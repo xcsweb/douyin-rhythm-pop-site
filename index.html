@@ -13,6 +13,7 @@
     <canvas id="stage"></canvas>
     <div id="topFade"></div>
     <div id="vignette"></div>
+    <div id="scanlines"></div>
 
     <div id="ui">
       <!-- HUD -->
@@ -70,6 +71,11 @@
           <div class="prep-meta" id="prepMeta"></div>
           <div class="prep-hint">音符落到判定线时，点该列水面</div>
           <div class="prep-best">最高分 <b id="prepBest">0</b></div>
+          <div class="skin-pick">
+            <span class="skin-pick-label">视觉</span>
+            <button type="button" class="skin-opt on" data-skin="river">河流</button>
+            <button type="button" class="skin-opt" data-skin="shell">迎面光弹</button>
+          </div>
         </div>
         <div class="screen-actions">
           <button id="prepStart" class="btn primary">开始</button>
@@ -96,6 +102,7 @@
         <div class="sheet">
           <h2>已暂停</h2>
           <button id="resumeBtn" class="btn primary">继续</button>
+          <button id="pauseSkin" class="btn ghost">视觉：河流</button>
           <button id="restartBtn" class="btn ghost">重新开始</button>
           <button id="quitBtn" class="btn ghost">退出到选曲</button>
         </div>
