@@ -575,7 +575,7 @@
       var fade = 1;
       if (age < 0.12) fade = clamp(age / 0.12, 0, 1);
       var rem = life - age;
-      if (rem < 0.3) fade = Math.min(fade, clamp(rem / 0.3, 0, 1));
+      if (!c.missed && rem < 0.3) fade = Math.min(fade, clamp(rem / 0.3, 0, 1));
       if (c.missed) fade *= clamp(1 - (age - life) / 0.3, 0, 1);
       if (fade <= 0.012) continue;
 
