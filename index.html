@@ -26,7 +26,6 @@
           <div id="comboBox">
             <b id="combo">0</b>
             <span class="hud-label">COMBO</span>
-            <div id="layers"><i></i><i></i><i></i><i></i></div>
           </div>
           <button id="pauseBtn" class="icon-btn" aria-label="暂停"><i></i><i></i></button>
         </div>
@@ -99,33 +98,18 @@
         </div>
       </div>
 
-      <!-- 6 失败 -->
-      <div id="screenFail" class="overlay hidden">
-        <div class="sheet">
-          <div class="fail-mark">!</div>
-          <h2 id="failHint">第 1 列堆满了</h2>
-          <button id="failRetry" class="btn primary">再来一次</button>
-          <button id="failQuit" class="btn ghost">换首歌</button>
-        </div>
-      </div>
-
       <!-- 7 结算 -->
       <div id="screenResult" class="overlay hidden">
         <div class="sheet result">
           <div class="rating" id="rating">S</div>
           <div class="result-body" id="resultBody">
-            <div class="res-song" id="resultSong"></div>
             <div class="res-grid">
               <div><span>分数</span><b id="resScore">0</b></div>
-              <div><span>最高连击</span><b id="resCombo">0</b></div>
-              <div><span>命中率</span><b id="resAcc">0%</b></div>
+              <div><span>准确率</span><b id="resAcc">0%</b></div>
             </div>
-            <div class="res-best" id="resBest">最高分 0</div>
-            <div class="res-new hidden" id="resNew">NEW RECORD</div>
           </div>
           <div class="screen-actions">
             <button id="resRetry" class="btn primary">再来一次</button>
-            <button id="resChoose" class="btn ghost">选曲</button>
           </div>
         </div>
       </div>
