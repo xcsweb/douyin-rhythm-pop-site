@@ -38,8 +38,20 @@
     comp.attack.value = 0.003;
     comp.release.value = 0.24;
     this.master.connect(comp);
-    comp.connect(this.ctx.destination);
+
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 256;
+    this.analyser.smoothingTimeConstant = 0.8;
+    this.freq = new Uint8Array(this.analyser.frequencyBinCount);
+    comp.connect(this.analyser);
+    this.analyser.connect(this.ctx.destination);
     return this.ctx;
+  };
+
+  RhythmAudio.prototype.spectrum = function () {
+    if (!this.analyser || !this.ctx || this.ctx.state !== "running") return null;
+    this.analyser.getByteFrequencyData(this.freq);
+    return this.freq;
   };
 
   RhythmAudio.prototype.resume = function () {
