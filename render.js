@@ -60,6 +60,8 @@
   var notes = [], showKeys = false;
   var tapMode = false, cards = null;
   var bursts = [];
+  var spectrumData = null, rgbSplit = 0, tier = -1;
+  var TAP_TINTS = [[0, 220, 255], [60, 100, 255], [255, 40, 200], [255, 190, 255]];
   var skin = "river";
   var VP = { x: W / 2, y: 300 };
   var section = -1, sectionKick = 0, tintCol = SECTION_TINTS[0];
@@ -103,7 +105,14 @@
     var lane = (Math.random() * 4) | 0;
     var col = Math.random() < 0.55 ? laneColor(lane) : palette.glow;
     var p;
-    if (style === "rain") {
+    if (tapMode) {
+      p = {
+        x: Math.random() * W, y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 10, vy: -3 - Math.random() * 12,
+        life: 3 + Math.random() * 5, size: 0.6 + Math.random() * 1.5,
+        kind: "dust", layer: "ambient", col: col
+      };
+    } else if (style === "rain") {
       p = { x: Math.random() * W, y: -10 + Math.random() * WATER, vx: (Math.random() - 0.5) * 26, vy: 130 + Math.random() * 180, life: 1.1 + Math.random() * 1.6, size: 0.8 + Math.random() * 1.2, kind: "streak", layer: "ambient", col: col };
     } else if (style === "plankton") {
       p = { x: Math.random() * W, y: Math.random() * WATER, vx: (Math.random() - 0.5) * 9, vy: -5 - Math.random() * 15, life: 3 + Math.random() * 4, size: 0.9 + Math.random() * 1.8, kind: "dot", layer: "ambient", col: col };
@@ -564,6 +573,180 @@
     }
   }
 
+  /* ===================== 卡点模式：无轨道光污染场 ===================== */
+  function hash01(n) {
+    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  function spectrumBands() {
+    var spec = spectrumData;
+    if (!spec || !spec.length) {
+      var v = clamp(lowV, 0, 1);
+      return { bass: v, mid: v * 0.72, high: v * 0.46 };
+    }
+    var n = spec.length;
+    function avg(a, b) {
+      var s = 0, c = 0;
+      var i0 = Math.floor(n * a), i1 = Math.floor(n * b);
+      for (var i = i0; i < i1 && i < n; i++) { s += spec[i]; c++; }
+      return c ? (s / c) / 255 : 0;
+    }
+    return { bass: avg(0, 0.12), mid: avg(0.12, 0.42), high: avg(0.42, 0.85) };
+  }
+
+  function tapEnergy() {
+    if (tier < 0) return 0.42;
+    return [0.4, 0.56, 0.86, 1.0][tier] || 0.45;
+  }
+
+  function drawTapField(t, low) {
+    var energy = clamp(tapEnergy() + sectionKick * 0.18, 0, 1.15);
+    var bands = spectrumBands();
+    var beat = 60 / bpm;
+    var bar = Math.floor(songT / (beat * 4));
+    var beatFrac = ((songT / beat) % 1 + 1) % 1;
+    var pulse = Math.exp(-beatFrac * 7);
+
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, rgb(palette.bg));
+    bg.addColorStop(0.5, rgb(palette.bg2));
+    bg.addColorStop(1, rgb(palette.bg));
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    /* 大面积霓虹辉光底色 */
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    var halo = ctx.createRadialGradient(W * 0.24, H * 0.28, 0, W * 0.24, H * 0.28, W * 0.85);
+    halo.addColorStop(0, rgba(palette.c1, 0.11 + energy * 0.06));
+    halo.addColorStop(1, rgba(palette.c1, 0));
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, H);
+    var halo2 = ctx.createRadialGradient(W * 0.82, H * 0.7, 0, W * 0.82, H * 0.7, W * 0.9);
+    halo2.addColorStop(0, rgba(palette.c2, 0.1 + energy * 0.07));
+    halo2.addColorStop(1, rgba(palette.c2, 0));
+    ctx.fillStyle = halo2;
+    ctx.fillRect(0, 0, W, H);
+    var halo3 = ctx.createRadialGradient(W * 0.55, H * 0.46, 0, W * 0.55, H * 0.46, W * 0.6);
+    halo3.addColorStop(0, rgba(palette.c4, 0.07 + energy * 0.05));
+    halo3.addColorStop(1, rgba(palette.c4, 0));
+    ctx.fillStyle = halo3;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    /* 多层漂移光斑 */
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    var cols = [palette.c1, palette.c4, palette.c2, palette.c3];
+    var bn = degraded ? 6 : 10;
+    for (var i = 0; i < bn; i++) {
+      var ph = i * 2.399;
+      var bx = W * 0.5 + Math.sin(t * (0.11 + i * 0.017) + ph) * (110 + i * 20);
+      var by = H * 0.42 + Math.cos(t * (0.09 + i * 0.013) + ph * 1.7) * (140 + i * 14);
+      var br = (160 + 80 * Math.sin(t * 0.2 + i)) * (0.82 + 0.38 * bands.bass);
+      var col = cols[i % 4];
+      var g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      g.addColorStop(0, rgba(col, (0.085 + energy * 0.1 + bands.bass * 0.08) * (0.72 + 0.28 * Math.sin(t * 0.7 + i))));
+      g.addColorStop(0.45, rgba(col, 0.05 + energy * 0.05));
+      g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(bx - br, by - br, br * 2, br * 2);
+    }
+    ctx.restore();
+
+    /* 色块扫过 */
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (var s = 0; s < 2; s++) {
+      var dir = s === 0 ? 1 : -1;
+      var span = W + 700;
+      var sx = ((t * (24 + s * 14) * dir + s * 420) % span + span) % span - 350;
+      var sc = s === 0 ? palette.c2 : palette.c1;
+      ctx.save();
+      ctx.translate(sx, H * 0.5);
+      ctx.rotate(-0.32);
+      var gg = ctx.createLinearGradient(-140, 0, 140, 0);
+      gg.addColorStop(0, rgba(sc, 0));
+      gg.addColorStop(0.5, rgba(sc, (0.05 + energy * 0.055) * (0.7 + bands.mid * 0.6)));
+      gg.addColorStop(1, rgba(sc, 0));
+      ctx.fillStyle = gg;
+      ctx.fillRect(-140, -H * 0.8, 280, H * 1.6);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    /* 随机光柱脉冲 */
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    var pn = degraded ? 3 : 6;
+    for (var pi = 0; pi < pn; pi++) {
+      var seed = bar * 7 + pi * 13;
+      var px = 26 + hash01(seed) * (W - 52);
+      var pw = 20 + hash01(seed + 1.3) * 58;
+      var flick = 0.45 + 0.55 * hash01(seed + beatFrac * 2.7);
+      var alpha = (0.06 + 0.16 * energy) * (0.35 + pulse * 0.95) * flick;
+      var pc = cols[pi % 4];
+      var pg = ctx.createLinearGradient(px - pw, 0, px + pw, 0);
+      pg.addColorStop(0, rgba(pc, 0));
+      pg.addColorStop(0.5, rgba(pc, alpha));
+      pg.addColorStop(1, rgba(pc, 0));
+      ctx.fillStyle = pg;
+      ctx.fillRect(px - pw, 0, pw * 2, H);
+    }
+    ctx.restore();
+
+    /* 频谱波纹 */
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    var cx0 = W * 0.5, cy0 = H * 0.44;
+    var rn = degraded ? 4 : 6;
+    for (var ri = 0; ri < rn; ri++) {
+      var rp = ((t * (0.2 + ri * 0.032) + ri * 0.19) % 1 + 1) % 1;
+      var rr = 40 + rp * (280 + energy * 170);
+      var ra = (1 - rp) * (0.07 + 0.22 * energy) * (0.42 + bands.mid * 0.85);
+      ctx.strokeStyle = rgba([200, 250, 255], ra);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (var ang = 0; ang <= Math.PI * 2 + 0.01; ang += 0.12) {
+        var wob = 1 + Math.sin(ang * 5 + t * 2.4 + ri) * (0.022 + bands.high * 0.055);
+        var rxp = cx0 + Math.cos(ang) * rr * wob;
+        var ryp = cy0 + Math.sin(ang) * rr * wob * 0.62;
+        if (ang === 0) ctx.moveTo(rxp, ryp); else ctx.lineTo(rxp, ryp);
+      }
+      ctx.stroke();
+    }
+    var ln = degraded ? 3 : 5;
+    for (var li = 0; li < ln; li++) {
+      var ly = H * (0.24 + li * 0.115) + Math.sin(t * 0.5 + li) * 10;
+      ctx.beginPath();
+      for (var x = 0; x <= W; x += 8) {
+        var amp = (4 + 20 * energy) * (0.4 + bands.bass * 1.05);
+        var yv = ly + Math.sin(x * 0.03 + t * (1.3 + li * 0.2) + li * 1.7) * amp * (0.6 + 0.4 * Math.sin(x * 0.011 + t));
+        if (x === 0) ctx.moveTo(x, yv); else ctx.lineTo(x, yv);
+      }
+      ctx.strokeStyle = rgba(li % 2 ? palette.c2 : palette.c1, (0.05 + 0.08 * energy) * (0.5 + bands.mid));
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* 底部地平辉光 */
+    var hg = ctx.createLinearGradient(0, H - 170, 0, H);
+    hg.addColorStop(0, rgba(palette.glow, 0));
+    hg.addColorStop(1, rgba(palette.glow, 0.08 + energy * 0.07));
+    ctx.fillStyle = hg;
+    ctx.fillRect(0, H - 170, W, 170);
+
+    /* 暗角随低频呼吸 */
+    var vig = clamp(0.24 + 0.17 * bands.bass + 0.05 * Math.sin(t * 0.6), 0.18, 0.56);
+    var vg = ctx.createRadialGradient(W / 2, H * 0.48, 130, W / 2, H * 0.5, 540);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0," + vig.toFixed(3) + ")");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
   /* ===================== 卡点卡片 ===================== */
   function drawTapCards() {
     if (!cards || !cards.length) return;
@@ -581,13 +764,32 @@
 
       var lane = clamp(Math.floor(c.x / (W / 4)), 0, 3);
       var col = c.accent ? palette.c2 : laneColor(lane);
-      var r = (c.accent ? 33 : 28) * (0.86 + 0.14 * clamp(age / 0.12, 0, 1));
+      var sp = clamp(age / 0.24, 0, 1);
+      var pop = 0.08 + 0.92 * (1 - Math.pow(1 - sp, 3));
+      if (sp < 1) pop *= 1 + 0.14 * Math.sin(sp * Math.PI);
+      var r = (c.accent ? 33 : c.hold ? 31 : 28) * pop;
       r *= 1 + Math.sin(tAnim * 8 + i) * 0.03;
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = fade;
       ctx.drawImage(glowSprite, c.x - r * 2.1, c.y - r * 2.1, r * 4.2, r * 4.2);
+
+      if (sp < 0.6) {
+        ctx.globalAlpha = fade * (1 - sp / 0.6) * 0.95;
+        ctx.drawImage(glowSprite, c.x - 30, c.y - 30, 60, 60);
+        ctx.globalAlpha = fade;
+      }
+
+      if (sp < 1) {
+        ctx.globalAlpha = fade * (1 - sp) * 0.9;
+        ctx.strokeStyle = rgba([235, 255, 255], 0.85);
+        ctx.lineWidth = 1.8 * (1 - sp) + 0.5;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r * (0.3 + sp * 1.6), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = fade;
+      }
 
       var core = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r * 0.86);
       core.addColorStop(0, rgba([255, 255, 255], 0.95 * fade));
@@ -611,13 +813,23 @@
       ctx.arc(c.x, c.y, r + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
       ctx.stroke();
 
+      if (c.hold) {
+        ctx.strokeStyle = rgba(col, 0.55 * fade);
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = fade * 0.92;
       ctx.fillStyle = "rgba(6,10,18,.82)";
-      ctx.font = (c.accent ? "20px" : "17px") + " ui-monospace, Menlo, monospace";
+      ctx.font = (c.accent || c.hold ? "20px" : "17px") + " ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(c.accent ? "◆" : "♪", c.x, c.y + 1);
+      ctx.fillText(c.hold ? "◉" : c.accent ? "◆" : "♪", c.x, c.y + 1);
       ctx.restore();
     }
   }
@@ -640,6 +852,7 @@
     }
     whiteFlash = Math.max(whiteFlash, q >= 3 ? 0.8 : 0.45);
     shake = Math.max(shake, q >= 3 ? 0.45 : 0.24);
+    rgbSplit = Math.max(rgbSplit, q >= 3 ? 1 : 0.72);
   }
 
   function updateBursts(dt) {
@@ -657,9 +870,9 @@
       var b = bursts[i];
       var p = clamp(b.t / b.dur, 0, 1);
       var a = (1 - p) * (1 - p);
-      var rr = 16 + p * (b.big ? 64 : 46);
-      ctx.strokeStyle = rgba([235, 255, 255], 0.8 * a);
-      ctx.lineWidth = 2.2 * (1 - p) + 0.4;
+      var rr = 20 + p * (b.big ? 116 : 76);
+      ctx.strokeStyle = rgba([235, 255, 255], 0.85 * a);
+      ctx.lineWidth = 3 * (1 - p) + 0.5;
       ctx.beginPath();
       ctx.arc(b.x, b.y, rr, 0, Math.PI * 2);
       ctx.stroke();
@@ -853,11 +1066,14 @@
       notes = opts.notes || EMPTY;
       tapMode = opts.mode === "tap";
       cards = opts.cards || null;
+      spectrumData = opts.spectrum || null;
+      tier = typeof opts.tier === "number" ? opts.tier : -1;
       showKeys = !!opts.showKeys;
       if (typeof opts.section === "number" && opts.section !== section) {
         section = opts.section;
         if (section >= 0) {
-          tintCol = SECTION_TINTS[section % SECTION_TINTS.length] || SECTION_TINTS[0];
+          tintCol = tapMode ? (TAP_TINTS[clamp(tier, 0, 3)] || TAP_TINTS[0])
+            : (SECTION_TINTS[section % SECTION_TINTS.length] || SECTION_TINTS[0]);
           sectionKick = 1;
         }
       }
@@ -888,6 +1104,8 @@
     camPulse *= Math.exp(-dt * 7.5);
     flash *= Math.exp(-dt * 9);
     whiteFlash *= Math.exp(-dt * 26);
+    rgbSplit *= Math.exp(-dt * 8);
+    if (rgbSplit < 0.004) rgbSplit = 0;
     sectionKick *= Math.exp(-dt * 2.6);
     shake *= Math.exp(-dt * 6);
     waveLag *= Math.exp(-dt * 10);
@@ -899,7 +1117,7 @@
       if (Array.isArray(palette[kk])) palette[kk] = mixc(palette[kk], target[kk], 0.07);
     }
 
-    var rate = (palette.style === "rain" ? 30 : palette.style === "plankton" ? 14 : 22) * (0.55 + lowV * 0.8);
+    var rate = (tapMode ? 17 : (palette.style === "rain" ? 30 : palette.style === "plankton" ? 14 : 22)) * (0.55 + lowV * 0.8);
     spawnAcc += rate * dt * quality;
     var guard = 0;
     while (spawnAcc >= 1 && guard++ < 8) { spawnAmbient(); spawnAcc -= 1; }
@@ -940,14 +1158,18 @@
     var tW = tAnim - waveLag;
     var renderLow = playing && !paused ? lowV : 0.3 + 0.12 * Math.sin(tAnim * 1.2);
     drawBackground(tW, renderLow);
-    drawParallax(tW, renderLow);
-    if (skin === "shell") drawTunnel(tW, renderLow);
-    else drawRiver(tW, renderLow);
+    if (tapMode) {
+      drawTapField(tW, renderLow);
+    } else {
+      drawParallax(tW, renderLow);
+      if (skin === "shell") drawTunnel(tW, renderLow);
+      else drawRiver(tW, renderLow);
+    }
     drawParticles("ambient");
     if (tapMode) drawTapCards();
     else if (skin === "shell") drawShellNotes();
     else drawNotes();
-    drawWaterline(tW, renderLow);
+    if (!tapMode) drawWaterline(tW, renderLow);
     if (!tapMode && skin === "shell") drawDefense(tW, renderLow);
     if (showKeys && !tapMode) drawKeys();
     drawSplashes();
@@ -960,6 +1182,30 @@
     ctx.fillStyle = bf;
     ctx.fillRect(0, 760, W, H - 760);
     ctx.restore();
+
+    if (rgbSplit > 0.008) {
+      if (!degraded) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        var off = 18 * rgbSplit * dpr;
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.2 * rgbSplit;
+        ctx.drawImage(canvas, -off, 0);
+        ctx.drawImage(canvas, off, 0);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var rw = ctx.createLinearGradient(0, 0, 150, 0);
+      rw.addColorStop(0, "rgba(255,30,80," + (0.24 * rgbSplit).toFixed(3) + ")");
+      rw.addColorStop(1, "rgba(255,30,80,0)");
+      ctx.fillStyle = rw;
+      ctx.fillRect(0, 0, 150, cssH);
+      var cwn = ctx.createLinearGradient(cssW - 150, 0, cssW, 0);
+      cwn.addColorStop(0, "rgba(30,220,255,0)");
+      cwn.addColorStop(1, "rgba(30,220,255," + (0.24 * rgbSplit).toFixed(3) + ")");
+      ctx.fillStyle = cwn;
+      ctx.fillRect(cssW - 130, 0, 130, cssH);
+    }
 
     if (sectionKick > 0.012) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1021,6 +1267,7 @@
       keyFlash = [0, 0, 0, 0];
       flash = 0; camPulse = 0; shake = 0; waveLag = 0;
       whiteFlash = 0; sectionKick = 0; section = -1;
+      rgbSplit = 0; tier = -1; spectrumData = null;
       notes = EMPTY;
       cards = null;
       tapMode = false;
