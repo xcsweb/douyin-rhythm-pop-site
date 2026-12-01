@@ -301,7 +301,7 @@
     for (var l = 0; l < 4; l++) {
       var cx = LANES[l];
       var col = laneColor(l);
-      var x = cx - 44, top = WATER + 2, w = 88, h = KEY_H - 4;
+      var x = cx - 44, top = WATER, w = 88, h = KEY_H;
       var f = keyFlash[l];
       var pp = pitPulse[l];
 
