@@ -24,8 +24,7 @@
     3: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
   };
 
-  /* 模式 2「卡点点击」：每小节生成数 + 卡片停留时长（秒） */
-  var TAP_SLOTS = { 0: [0], 1: [0, 2], 2: [0, 1.5, 3], 3: [0, 1, 2, 3] };
+  /* 模式 2「卡点点击」：卡片停留时长（秒） */
   var TAP_LIFE = { 0: 1.2, 1: 1.1, 2: 0.95, 3: 0.8 };
   var TAP_BASE = 90;
   var TAP_ACCENT = 120;
@@ -53,13 +52,61 @@
     }
   ];
 
-  LEVELS.forEach(function (lv) {
+  /* 卡点模式独立曲目：流行电子，120 / 128 / 136 BPM */
+  var TAP_LEVELS = [
+    {
+      id: "pulse", title: "Neon Steps", sub: "霓虹步点 · FUTURE BASS",
+      bpm: 120, preset: "neon", diff: "简单", seed: 5121,
+      chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]],
+      audio: "audio/pulse.ogg",
+      plan: [
+        [0, 8, [1, 1, 1, 1, 1, 1, 2, 2]],
+        [1, 8, [2, 2, 2, 2, 3, 3, 3, 2]],
+        [2, 4, [3, 3, 4, 4]],
+        [3, 8, [4, 5, 4, 5, 4, 4, 2, 2]],
+        [0, 4, [1, 1, 1, 1]]
+      ]
+    },
+    {
+      id: "rush", title: "City Pulse", sub: "都市脉冲 · DANCE POP",
+      bpm: 128, preset: "deep", diff: "普通", seed: 6314,
+      chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
+      audio: "audio/rush.ogg",
+      plan: [
+        [0, 8, [1, 1, 1, 1, 1, 1, 2, 2]],
+        [1, 8, [2, 2, 2, 2, 3, 3, 3, 3]],
+        [2, 4, [3, 3, 4, 4]],
+        [3, 12, [4, 4, 5, 4, 4, 5, 4, 4, 4, 4, 4, 4]],
+        [1, 4, [1, 1, 2, 2]],
+        [3, 4, [6, 6, 6, 6]]
+      ]
+    },
+    {
+      id: "blaze", title: "Crimson Rush", sub: "赤色冲刺 · HYPERPOP",
+      bpm: 136, preset: "magma", diff: "困难", seed: 7466,
+      chords: [[52, 55, 59], [48, 52, 55], [55, 59, 62], [50, 54, 57]],
+      audio: "audio/blaze.ogg",
+      plan: [
+        [0, 8, [1, 1, 1, 1, 1, 1, 2, 2]],
+        [1, 12, [2, 2, 2, 3, 3, 3, 2, 2, 3, 3, 3, 2]],
+        [2, 4, [4, 4, 4, 4]],
+        [3, 8, [5, 5, 5, 5, 5, 5, 5, 5]],
+        [1, 4, [2, 2, 2, 2]],
+        [3, 12, [7, 5, 7, 5, 7, 5, 7, 5, 7, 5, 7, 5]]
+      ]
+    }
+  ];
+
+  LEVELS.concat(TAP_LEVELS).forEach(function (lv) {
+    if (lv.plan) lv.sections = lv.plan.map(function (p) { return [p[0], p[1]]; });
     var bars = 0;
     lv.sections.forEach(function (sec) { bars += sec[1]; });
     lv.bars = bars;
     lv.beat = 60 / lv.bpm;
     lv.duration = bars * 4 * lv.beat;
   });
+
+  function levelsFor(mode) { return mode === "tap" ? TAP_LEVELS : LEVELS; }
 
   var ACCENTS = {
     neon: ["#00E6FF", "#FF3AD2"],
@@ -169,26 +216,49 @@
     return best;
   }
 
+  function tapOffsets(n) {
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var v = Math.round((i * 4 / n) * 4) / 4;
+      if (out.length && v <= out[out.length - 1] + 0.001) v = out[out.length - 1] + 0.25;
+      if (v > 3.75) v = 3.75;
+      out.push(v);
+    }
+    return out;
+  }
+
   function buildTapChart(lv) {
     var cards = [];
     var bar = 0;
     var rnd = mulberry32(lv.seed + 977);
-    lv.sections.forEach(function (sec) {
+    var finalIdx = lv.plan.length - 1;
+    var serial = 0;
+    lv.plan.forEach(function (sec, sIdx) {
       var tier = clamp(sec[0], 0, 3);
-      var slots = TAP_SLOTS[tier];
       var life = TAP_LIFE[tier];
-      for (var b = 0; b < sec[1]; b++) {
-        for (var s = 0; s < slots.length; s++) {
-          var pos = bar * 4 + slots[s];
+      var finalSec = lv.id === "blaze" && sIdx === finalIdx;
+      sec[2].forEach(function (cnt) {
+        var offs = tapOffsets(cnt);
+        for (var s = 0; s < offs.length; s++) {
+          var pos = bar * 4 + offs[s];
           var t = pos * lv.beat;
+          var hold = finalSec && serial % 6 === 5;
           var p = sampleCardPos(rnd, t, cards);
           cards.push({
-            t: t, life: life, x: p.x, y: p.y,
-            accent: pos % 8 === 0, resolved: false, missed: false
+            t: t, life: hold ? life * 1.6 : life, x: p.x, y: p.y,
+            accent: Math.abs(pos % 8) < 0.001, resolved: false, missed: false, hold: hold
           });
+          if (finalSec && serial % 4 === 3) {
+            var p2 = sampleCardPos(rnd, t, cards);
+            cards.push({
+              t: t, life: life, x: p2.x, y: p2.y,
+              accent: false, resolved: false, missed: false, hold: false, duo: true
+            });
+          }
+          serial++;
         }
         bar++;
-      }
+      });
     });
     cards.sort(function (a, b) { return a.t - b.t; });
     return cards;
@@ -324,6 +394,12 @@
     return lv.sections.length - 1;
   }
 
+  function tierAt(lv, songT) {
+    var i = sectionAt(lv, songT);
+    if (!lv || i < 0) return -1;
+    return clamp(lv.sections[i][0], 0, 3);
+  }
+
   function gotoPrepare(lv) {
     audio.uiTone(true);
     audio.stop();
@@ -349,7 +425,7 @@
   /* ===================== 选曲列表 ===================== */
   function renderSongs() {
     dom.songList.innerHTML = "";
-    LEVELS.forEach(function (lv) {
+    levelsFor(state.mode).forEach(function (lv) {
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "song-card";
@@ -492,7 +568,10 @@
       var age = state.songT - c.t;
       if (age < -0.02) break;
       if (c.resolved && !c.missed) continue;
-      out.push({ x: c.x, y: c.y, age: age, life: c.life, accent: c.accent, missed: c.missed });
+      out.push({
+        x: c.x, y: c.y, age: age, life: c.life,
+        accent: c.accent, missed: c.missed, hold: c.hold, duo: c.duo
+      });
     }
     return out;
   }
@@ -668,9 +747,11 @@
       paused: state.paused,
       bpm: state.level ? state.level.bpm : 120,
       mode: state.mode,
+      spectrum: audio.spectrum ? audio.spectrum() : null,
       notes: tapMode ? [] : visibleNotes(),
       cards: tapMode ? visibleCards() : [],
       section: state.level && !state.loading ? sectionAt(state.level, state.songT) : -1,
+      tier: state.level && !state.loading ? tierAt(state.level, state.songT) : -1,
       showKeys: !tapMode && (state.screen === "game" || state.screen === "pause" ||
         state.screen === "result")
     });
@@ -769,7 +850,7 @@
     if (state.haptic) vibrate(10);
   });
   dom.clearBest.addEventListener("click", function () {
-    LEVELS.forEach(function (lv) {
+    LEVELS.concat(TAP_LEVELS).forEach(function (lv) {
       writeNum(bestKey(lv, "lanes"), 0);
       writeNum(bestKey(lv, "tap"), 0);
     });
