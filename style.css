@@ -172,14 +172,16 @@ body.perf-low #scanlines{display:none}
 
 .skin-pick,.mode-pick{display:flex;align-items:center;gap:8px;margin-top:16px}
 .mode-pick.select-mode{margin:-4px 0 14px}
+.theme-pick{margin:-6px 0 14px}
+.mode-pick.hidden{display:none}
 .skin-pick-label,.mode-pick-label{font-family:var(--mono);font-size:9px;letter-spacing:.24em;color:var(--dim2);margin-right:2px}
-.skin-opt,.mode-opt{
+.skin-opt,.mode-opt,.theme-opt{
   appearance:none;cursor:pointer;padding:7px 14px;border-radius:999px;
   background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);
   color:var(--dim);font-size:12px;letter-spacing:.06em;
   transition:color .18s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease;
 }
-.skin-opt.on,.mode-opt.on{
+.skin-opt.on,.mode-opt.on,.theme-opt.on{
   color:#04121A;font-weight:600;border-color:transparent;
   background:linear-gradient(135deg,var(--accent),var(--accent2));
   box-shadow:0 8px 22px rgba(0,230,255,.22);
